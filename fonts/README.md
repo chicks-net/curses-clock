@@ -7,25 +7,23 @@ it from the repository root picks these up.
 
 | File                        | Format | Size  | Source           | What it exercises                   |
 |-----------------------------|--------|-------|------------------|-------------------------------------|
-| `Lat7-Terminus32x16.psf.gz` | PSF v2 | 16x32 | Debian Terminus  | the default font, 2 bytes per row   |
+| `Lat7-Terminus32x16.psf.gz` | PSF v2 | 16x32 | Debian Terminus  | 2 bytes per row                     |
 | `Lat7-Terminus16.psf.gz`    | PSF v1 | 8x16  | Debian Terminus  | the PSF v1 path                     |
 | `Lat7-Terminus14.psf.gz`    | PSF v1 | 8x14  | Debian Terminus  | PSF v1 heights that aren't 8 or 16  |
-| `Uni2-Terminus24x12.psf.gz` | PSF v2 | 12x24 | Debian Terminus  | odd widths (currently fails)        |
+| `Uni2-Terminus24x12.psf.gz` | PSF v2 | 12x24 | Debian Terminus  | odd widths                          |
 | `spleen-8x16.psfu`          | PSF v1 | 8x16  | Spleen 2.3.0     | PSF v1 with 512 glyphs, no gzip     |
-| `spleen-12x24.psfu`         | PSF v2 | 12x24 | Spleen 2.3.0     | odd widths (currently fails)        |
+| `spleen-12x24.psfu`         | PSF v2 | 12x24 | Spleen 2.3.0     | the default font, odd widths        |
 | `spleen-16x32.psfu`         | PSF v2 | 16x32 | Spleen 2.3.0     | 2 bytes per row, 512 glyphs         |
-| `spleen-32x64.psfu`         | PSF v2 | 32x64 | Spleen 2.3.0     | an oversized font (currently fails) |
+| `spleen-32x64.psfu`         | PSF v2 | 32x64 | Spleen 2.3.0     | the >2 bytes per row error path     |
 
-Known failures, which is sort of the point of test fonts:
+`spleen-32x64.psfu` is the one deliberate failure: at 32 pixels wide it needs
+4 bytes per row, and `cclock` only handles 1 or 2, so it exits with an error
+instead of drawing garbage.
 
-- The 12-pixel-wide fonts trip the `char_size` consistency check because
-  `bytes_per_row` is calculated with integer division (`ceil(12 / 8)` is 1,
-  not 2). That's tracked in
-  [#5](https://github.com/chicks-net/curses-clock/issues/5).
-- `spleen-32x64.psfu` is about 130 KB, which exceeds the 128 KiB font buffer,
-  so it gets rejected before the "more than 2 bytes per row" check ever gets
-  a look at it. That's tracked in
-  [#19](https://github.com/chicks-net/curses-clock/issues/19).
+The default is `spleen-12x24.psfu` because its big `HH:MM:SS` is 104 columns
+by 24 rows, which fits a 133x31 window with room for the date line. The 16x32
+fonts need at least 136 columns and 35 rows before the big digits show up;
+smaller windows get the plain text fallback.
 
 ## Licenses
 
@@ -48,7 +46,7 @@ Known failures, which is sort of the point of test fonts:
 - **kbd project** (<https://github.com/legionus/kbd>, `data/consolefonts/`).
   The classic Linux console font collection (`default8x16`, `lat9w-16`, and
   friends), mostly 8 pixels wide and great for the PSF v1 path.
-- **Debian/Ubuntu `console-setup-linux` package.** This is where the default
+- **Debian/Ubuntu `console-setup-linux` package.** This is where
   `Lat7-Terminus32x16.psf.gz` comes from, along with dozens of other Terminus
   sizes and code pages. On Linux, `apt install console-setup-linux` drops them
   in `/usr/share/consolefonts`. On a Mac, grab the `.deb` from

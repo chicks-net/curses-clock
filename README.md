@@ -26,7 +26,7 @@ problem: you get the built-in defaults. Something like this works:
 ```json
 {
   "timezones": ["America/Los_Angeles", "UTC", "Asia/Kolkata"],
-  "font": "Lat7-Terminus32x16.psf.gz",
+  "font": "spleen-12x24.psfu",
   "fontpath": [".", "./fonts", "~/.local/share/consolefonts"]
 }
 ```
@@ -85,7 +85,7 @@ make
 ```
 
 macOS doesn't ship any PSF console fonts, so this repository bundles a few in
-[`fonts/`](fonts/), including the default `Lat7-Terminus32x16.psf.gz`. Run
+[`fonts/`](fonts/), including the default `spleen-12x24.psfu`. Run
 `cclock` from the repository root and it'll find them. See
 [fonts/README.md](fonts/README.md) for licenses and where to get more.
 
