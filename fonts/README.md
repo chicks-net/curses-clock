@@ -3,7 +3,7 @@
 A handful of freely redistributable PSF fonts, so `cclock` works out of the
 box on systems with no console fonts (hello, macOS) and so we have something
 to throw at the PSF parser. `cclock` searches `./fonts` by default, so running
-it from the repo root picks these up.
+it from the repository root picks these up.
 
 | File                        | Format | Size  | Source           | What it exercises                   |
 |-----------------------------|--------|-------|------------------|-------------------------------------|
@@ -19,7 +19,8 @@ Known failures, which is sort of the point of test fonts:
 
 - The 12-pixel-wide fonts trip the `char_size` consistency check because
   `bytes_per_row` is calculated with integer division (`ceil(12 / 8)` is 1,
-  not 2).
+  not 2). That's tracked in
+  [#5](https://github.com/chicks-net/curses-clock/issues/5).
 - `spleen-32x64.psfu` is 128 KiB and overflows the font buffer before the
   "more than 2 bytes per row" check ever gets a look at it.
 
@@ -57,5 +58,5 @@ Known failures, which is sort of the point of test fonts:
   ```
 
 Drop any of these in `./fonts`, `~/.local/share/consolefonts`, or one of the
-other directories on the font search path described in the main
-[README](../README.md).
+other directories on the font search path described in the
+[main project docs](../README.md).
