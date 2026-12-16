@@ -112,6 +112,11 @@ guint16 get_segment (unsigned char c, int line) {
 	}
 }
 
+// mask for the leftmost pixel in a glyph row: 128 for 1-byte rows, 32768 for 2-byte rows
+int top_bit_mask () {
+	return 1 << (myfont.bytes_per_row * 8 - 1);
+}
+
 void digits_test () {
 	char *test_chars = "0129:\0";
 
@@ -127,12 +132,7 @@ void digits_test () {
 
 			int segment = 0;
 
-			int z; // loop counter but contains the value for the current bit
-			if (myfont.bytes_per_row == 1) {
-				z = 128;
-			} else if (myfont.bytes_per_row == 2) {
-				z = 32768;
-			}
+			int z = top_bit_mask(); // loop counter but contains the value for the current bit
 
 //			g_debug("got segment %04x for line %i on character %c, z=%i", raw_segment, line, test_chars[y], z);
 			
@@ -399,12 +399,7 @@ int big_display (int x, int y, char *string_small, short color) {
 
 			int segment = 0;
 
-			int z; // loop counter but contains the value for the current bit
-			if (myfont.bytes_per_row == 1) {
-				z = 128;
-			} else if (myfont.bytes_per_row == 2) {
-				z = 32768;
-			}
+			int z = top_bit_mask(); // loop counter but contains the value for the current bit
 
 			g_debug("got segment %04x for line %i on character %c, z=%i", raw_segment, line, string_small[i], z);
 			

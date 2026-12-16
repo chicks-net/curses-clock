@@ -71,8 +71,9 @@ jobs:
           # justfiles are excluded because super-linter misclassifies just
           # syntax as bash (shellcheck SC1072) and BASH_EXEC wants +x on
           # what is not a shell script; the bash inside recipes is covered
-          # by `just shellcheck`, which extracts recipe bodies.
-          FILTER_REGEX_EXCLUDE: .*\.claude/.*|.*\.github/CONTRIBUTING\.md|(^|/)justfile$|\.just$
+          # by `just shellcheck`, which extracts recipe bodies. .just/ is
+          # vendored from fini-net/template-repo, so fix lint there instead.
+          FILTER_REGEX_EXCLUDE: .*\.claude/.*|.*\.github/CONTRIBUTING\.md|(^|/)justfile$|\.just$|(^|/)\.just/
           VALIDATE_BIOME_FORMAT: false
           VALIDATE_BIOME_LINT: false
           VALIDATE_SHELL_SHFMT: false

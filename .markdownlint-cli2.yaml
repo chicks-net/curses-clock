@@ -1,0 +1,3 @@
+globs:
+  - "**/*.md"
+config: .markdownlint.yml
