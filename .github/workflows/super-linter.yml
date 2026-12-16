@@ -80,3 +80,5 @@ jobs:
           VALIDATE_JSON_PRETTIER: false
           VALIDATE_YAML_PRETTIER: false
           VALIDATE_MARKDOWN_PRETTIER: false
+          # cpplint enforces Google C++ style, which is a poor fit for C
+          VALIDATE_CPP: false
