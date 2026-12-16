@@ -1,0 +1,81 @@
+---
+###########################
+###########################
+## Linter GitHub Actions ##
+###########################
+###########################
+name: Super-linter
+
+#
+# Documentation:
+# https://help.github.com/en/articles/workflow-syntax-for-github-actions
+#
+
+#############################
+# Start the job on all push #
+#############################
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+###############
+# Set the Job #
+###############
+jobs:
+  build:
+    # Name the Job
+    name: super-linter
+    # Set the agent to run on
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: read
+      # To report GitHub Actions status checks
+      statuses: write
+      # To write results to PRs as a comment
+      # (super-linter uses the issues-comments API, which GitHub maps
+      # to the issues permission, and gates under pull-requests when
+      # the subject is a PR)
+      issues: write
+      pull-requests: write
+
+    ##################
+    # Load all steps #
+    ##################
+    steps:
+      ##########################
+      # Checkout the code base #
+      ##########################
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full git history is needed to get a proper list of changed files within `super-linter`
+          fetch-depth: 0
+          persist-credentials: false
+
+      ################################
+      # Run Linter against code base #
+      ################################
+      - name: Super-linter
+        uses: super-linter/super-linter@2da136927bd4a73596db63044b504547c62cb854 # v9.0.0
+        env:
+          VALIDATE_ALL_CODEBASE: false
+          DEFAULT_BRANCH: main
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # justfiles are excluded because super-linter misclassifies just
+          # syntax as bash (shellcheck SC1072) and BASH_EXEC wants +x on
+          # what is not a shell script; the bash inside recipes is covered
+          # by `just shellcheck`, which extracts recipe bodies.
+          FILTER_REGEX_EXCLUDE: .*\.claude/.*|.*\.github/CONTRIBUTING\.md|(^|/)justfile$|\.just$
+          VALIDATE_BIOME_FORMAT: false
+          VALIDATE_BIOME_LINT: false
+          VALIDATE_SHELL_SHFMT: false
+          VALIDATE_JSON_PRETTIER: false
+          VALIDATE_YAML_PRETTIER: false
+          VALIDATE_MARKDOWN_PRETTIER: false

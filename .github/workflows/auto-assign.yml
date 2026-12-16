@@ -1,0 +1,31 @@
+name: Auto Assign
+
+on:
+  issues:
+    types: [opened]
+  pull_request:
+    types: [opened]
+
+# global permissions
+permissions: {}
+
+jobs:
+  run-auto-assign:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+      contents: read
+    steps:
+    - name: Harden the runner (Audit all outbound calls)
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      with:
+        egress-policy: audit
+
+    - name: 'Auto-assign issue'
+      uses: pozil/auto-assign-issue@d6e511896e5f1d2408e74db74416647d8ff80c8c # v4.1.0
+      with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          assignees: chicks-net
+          numOfAssignee: 1
+          allowSelfAssign: true
