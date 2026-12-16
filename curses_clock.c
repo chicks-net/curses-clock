@@ -6,10 +6,12 @@
 #include <time.h>
 #include <string.h>
 #include <fcntl.h>
+#include <unistd.h>
 #include <math.h>
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <glib-object.h>
+#include <gio/gio.h>
 #include <glib-unix.h>
 #include <json-glib/json-glib.h>
 
@@ -154,35 +156,35 @@ void digits_test() {
 }
 
 int read_font(const char *filename) {
-	char buffer[10];
-	gint pipefds[2];
-	int compressed = 0;
-	size_t got;
+	gchar *raw = NULL;
+	gsize raw_len = 0;
+	gsize got = 0;
+	GError *error = NULL;
 
-	FILE *fh = g_fopen(filename, "r");
-
-	fread(&buffer, 2, 1, fh);
-
-	//	printf("%x %x\n",buffer[0],buffer[1] & 0xff);
-	if ((buffer[0] == 0x1f) && ((buffer[1] & 0xff) == 0x8b)) {
-		char *base_cmd = "/bin/gzip -dc ";
-		compressed++;
-		//		printf("font %s is compressed\n",filename);
-		fclose(fh);
-
-		gchar *cmd = g_strconcat(base_cmd, filename, NULL);
-		fh = popen(cmd, "r");
-		if (fh == NULL) {
-			printf("ERROR: gzip pipe open failed: %s", strerror(errno));
-			exit(1);
-		}
-	} else {
-		printf("font %s is NOT compressed\n", filename);
-		// TODO: rewind fh
-		exit(3);
+	if (!g_file_get_contents(filename, &raw, &raw_len, &error)) {
+		printf("ERROR: unable to read font %s: %s\n", filename, error->message);
+		exit(1);
 	}
 
-	got = fread(&myfont.data, 1, sizeof(myfont.data), fh);
+	if (raw_len >= 2 && ((raw[0] & 0xff) == 0x1f) && ((raw[1] & 0xff) == 0x8b)) {
+		// gzip'd font: decompress in-process instead of shelling out to gzip
+		GInputStream *mem = g_memory_input_stream_new_from_data(raw, raw_len, NULL);
+		GZlibDecompressor *gz = g_zlib_decompressor_new(G_ZLIB_COMPRESSOR_FORMAT_GZIP);
+		GInputStream *in = g_converter_input_stream_new(mem, G_CONVERTER(gz));
+
+		if (!g_input_stream_read_all(in, myfont.data, sizeof(myfont.data), &got, NULL, &error)) {
+			printf("ERROR: unable to decompress font %s: %s\n", filename, error->message);
+			exit(1);
+		}
+
+		g_object_unref(in);
+		g_object_unref(gz);
+		g_object_unref(mem);
+	} else {
+		got = MIN(raw_len, sizeof(myfont.data));
+		memcpy(myfont.data, raw, got);
+	}
+	g_free(raw);
 
 	printf("font %s is %i bytes uncompressed\n", filename, (int)got);
 
@@ -282,13 +284,6 @@ int read_font(const char *filename) {
 		exit(99); // DEBUG
 	}
 
-	// clean up fh
-	if (compressed) {
-		pclose(fh);
-	} else {
-		fclose(fh);
-	}
-
 	return 0;
 }
 
@@ -371,7 +366,7 @@ int kbhit() {
 	}
 }
 
-int big_display(int x, int y, char *string_small, short color) {
+void big_display(int x, int y, char *string_small, short color) {
 	int maxi = columns / (myfont.width + 1);
 
 	g_warning("big_display(%i,%i,\"%s\",%i)", x, y, string_small, color);

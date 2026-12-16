@@ -1,7 +1,16 @@
-LIBS=-lncurses -lm
-GLIB_INCLUDES:=$(shell pkg-config --libs --cflags glib-2.0)
-GLIB_JSON_INCLUDES:=$(shell pkg-config --libs --cflags json-glib-1.0)
-INCLUDES=${GLIB_INCLUDES} ${GLIB_JSON_INCLUDES}
+CC ?= cc
+CFLAGS ?= -O2
+CFLAGS += -std=gnu99 -Wall
+
+PKGS = glib-2.0 gio-2.0 json-glib-1.0
+PKG_CFLAGS := $(shell pkg-config --cflags $(PKGS))
+PKG_LIBS := $(shell pkg-config --libs $(PKGS))
+LIBS = $(PKG_LIBS) -lncurses -lm
 
 cclock: curses_clock.c
-	gcc -o cclock curses_clock.c ${LIBS} ${INCLUDES} -std=gnu99
+	$(CC) $(CFLAGS) $(PKG_CFLAGS) -o $@ curses_clock.c $(LDFLAGS) $(LIBS)
+
+clean:
+	rm -f cclock
+
+.PHONY: clean
