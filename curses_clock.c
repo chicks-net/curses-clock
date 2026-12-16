@@ -45,7 +45,7 @@ static const gchar *default_config = "\
 struct Font {
 	int glyphs, height, width, char_size, bytes_per_row, font_start;
 	union {
-		char data[128 * 1024]; // the biggest I've seen in the wild is <30k
+		unsigned char data[128 * 1024]; // the biggest I've seen in the wild is <30k
 		struct Header {
 			guint32 magic;
 			guint32 version;
@@ -92,16 +92,27 @@ const char *byte_to_binary(int x) {
 	return b;
 }
 
+// one row of a glyph, left-aligned in bytes_per_row * 8 bits, with the
+// padding bits past the font's width masked off
 guint16 get_segment(unsigned char c, int line) {
+	unsigned int row = myfont.charmap[c] + line * myfont.bytes_per_row;
+	guint16 segment;
+
 	if (myfont.bytes_per_row == 1) {
-		return myfont.data[myfont.charmap[c] + line];
+		segment = myfont.data[row];
 	} else if (myfont.bytes_per_row == 2) {
-		printf("c='%c' line=%i addr=0x%x\t\t", c, line, myfont.charmap[c]);
-		return (myfont.data[myfont.charmap[c] + line] << 8) + myfont.data[myfont.charmap[c] + line + 1];
+		segment = (myfont.data[row] << 8) | myfont.data[row + 1];
 	} else {
 		printf("ERROR: font has a weird bytes_per_row=%i (not 1 or 2), exiting.\n", myfont.bytes_per_row);
 		exit(8);
 	}
+
+	int padding = myfont.bytes_per_row * 8 - myfont.width;
+	if (padding > 0) {
+		segment &= ~((1u << padding) - 1);
+	}
+
+	return segment;
 }
 
 // mask for the leftmost pixel in a glyph row: 128 for 1-byte rows, 32768 for 2-byte rows
@@ -230,7 +241,7 @@ int read_font(const char *filename) {
 		}
 
 		// bytes per row
-		int bytes_per_row = ceil(myfont.header.width / 8);
+		int bytes_per_row = (myfont.header.width + 7) / 8;
 		if (myfont.header.char_size != myfont.header.height * bytes_per_row) {
 			printf("ERROR: font %s is a v2 PSF which an internal inconsistency char_size=%i but we calculated it should be %i, exiting.\n",
 			       filename, myfont.header.char_size, myfont.header.height * bytes_per_row);
@@ -261,7 +272,9 @@ int read_font(const char *filename) {
 	}
 
 	unsigned int font_pos = myfont.font_start;
-	for (int c = 0; c < myfont.glyphs; c++) {
+	// charmap only has room for 512 glyphs, and get_segment() only looks up 256
+	int mapped_glyphs = MIN(myfont.glyphs, (int)G_N_ELEMENTS(myfont.charmap));
+	for (int c = 0; c < mapped_glyphs; c++) {
 		printf("c=%i <<%c>> starts at %i:\n", c, c, font_pos);
 #if 0
 		for(int l = 0; l < myfont.height; l++) {
@@ -270,12 +283,7 @@ int read_font(const char *filename) {
 		}
 #endif
 		myfont.charmap[c] = font_pos;
-		font_pos += myfont.height;
-	}
-
-	if (myfont.header.header_size == 32) {
-		digits_test();
-		exit(99); // DEBUG
+		font_pos += myfont.char_size;
 	}
 
 	return 0;
