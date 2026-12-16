@@ -205,8 +205,8 @@ int read_font(const char *filename) {
 		myfont.width = 8;
 		myfont.bytes_per_row = 1;
 		myfont.font_start = 4;
-		myfont.height = myfont.char_size = (myfont.data[3] & 0x99);
-		gint16 mode = (myfont.data[2] & 0x99);
+		myfont.height = myfont.char_size = (myfont.data[3] & 0xff);
+		gint16 mode = (myfont.data[2] & 0xff);
 		if (mode & 0b001) {
 			myfont.glyphs = 512;
 		} else {
