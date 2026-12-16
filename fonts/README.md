@@ -9,6 +9,7 @@ it from the repository root picks these up.
 |-----------------------------|--------|-------|------------------|-------------------------------------|
 | `Lat7-Terminus32x16.psf.gz` | PSF v2 | 16x32 | Debian Terminus  | the default font, 2 bytes per row   |
 | `Lat7-Terminus16.psf.gz`    | PSF v1 | 8x16  | Debian Terminus  | the PSF v1 path                     |
+| `Lat7-Terminus14.psf.gz`    | PSF v1 | 8x14  | Debian Terminus  | PSF v1 heights that aren't 8 or 16  |
 | `Uni2-Terminus24x12.psf.gz` | PSF v2 | 12x24 | Debian Terminus  | odd widths (currently fails)        |
 | `spleen-8x16.psfu`          | PSF v1 | 8x16  | Spleen 2.3.0     | PSF v1 with 512 glyphs, no gzip     |
 | `spleen-12x24.psfu`         | PSF v2 | 12x24 | Spleen 2.3.0     | odd widths (currently fails)        |
