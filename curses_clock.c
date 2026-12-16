@@ -56,9 +56,9 @@ struct Header {
 
 struct Font {
 	int glyphs, height, width, char_size, bytes_per_row, font_start;
-	unsigned char *data;     // the whole (uncompressed) font, sized to fit
-	gsize size;              // bytes in data
-	struct Header header;    // copied from the start of data for PSF v2 fonts
+	unsigned char *data;  // the whole (uncompressed) font, sized to fit
+	gsize size;           // bytes in data
+	struct Header header; // copied from the start of data for PSF v2 fonts
 	unsigned int charmap[512];
 	GHashTable *unicode_map; // code point -> glyph index, NULL if the font has no unicode table
 };
