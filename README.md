@@ -34,11 +34,11 @@ problem: you get the built-in defaults. Something like this works:
 Every setting is optional, and anything you leave out (or give the wrong
 type, like a number for `font`) falls back to the default on its own, so a
 file with nothing but `timezones` is fine. The local time is always shown
-first; `timezones` lists the extra zones underneath it. `font` is a file name
+first; `timezones` lists the extra zones underneath it. `font` is a filename
 to look for in each `fontpath` directory, or a path (with a `/` in it) to use
 as-is. A `~` at the front of either means your home directory.
 
-If the file is there but isn't valid JSON, `cclock` prints the file name,
+If the file is there but isn't valid JSON, `cclock` prints the filename,
 line and column of the problem and exits rather than guessing what you meant.
 
 Debugging
