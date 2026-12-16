@@ -116,17 +116,6 @@ void open_debug_log() {
 	g_free(dir);
 }
 
-const char *byte_to_binary(int x) {
-	static char b[9];
-	b[0] = '\0';
-
-	for (int z = 128; z > 0; z >>= 1) {
-		strcat(b, ((x & z) == z) ? "X" : ".");
-	}
-
-	return b;
-}
-
 // glyph index for a code point: from the font's unicode table when it has
 // one, otherwise assume glyph index == code point (true for many Latin fonts)
 unsigned int glyph_for(gunichar cp) {
@@ -427,12 +416,6 @@ int read_font(const char *filename) {
 	int mapped_glyphs = MIN(myfont.glyphs, (int)G_N_ELEMENTS(myfont.charmap));
 	for (int c = 0; c < mapped_glyphs; c++) {
 		// printf("c=%i <<%c>> starts at %i:\n", c, c, font_pos);
-#if 0
-		for(int l = 0; l < myfont.height; l++) {
-			unsigned char segment = myfont.data[font_pos+l] & 0xff;
-			printf("\tl=%i seg %s\n", l, byte_to_binary(segment) );
-		}
-#endif
 		myfont.charmap[c] = font_pos;
 		font_pos += myfont.char_size;
 	}
