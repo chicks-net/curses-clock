@@ -33,8 +33,11 @@ static const gchar *default_config = "\
 	],\
 	\"font\": \"Lat7-Terminus32x16.psf.gz\",\
 	\"fontpath\": [\
+		\".\",\
+		\"./fonts\",\
+		\"~/.local/share/consolefonts\",\
 		\"/usr/share/consolefonts\",\
-		\"/home/chicks/consolefonts\"\
+		\"/usr/lib/kbd/consolefonts\"\
 	]\
 }\
 ";
@@ -76,16 +79,6 @@ void LogToFile(const gchar *log_domain, GLogLevelFlags log_level,
 
 	fprintf(logfile, "%s\n", message);
 	fclose(logfile);
-}
-
-int file_exists(char *fileName) {
-	struct stat buf;
-	int i = stat(fileName, &buf);
-	/* File found */
-	if (i == 0) {
-		return 1;
-	}
-	return 0;
 }
 
 const char *byte_to_binary(int x) {
@@ -287,6 +280,39 @@ int read_font(const char *filename) {
 	return 0;
 }
 
+// expand a leading "~" to the user's home directory; caller frees the result
+gchar *expand_home(const gchar *path) {
+	if (path[0] == '~' && (path[1] == '/' || path[1] == '\0')) {
+		return g_build_filename(g_get_home_dir(), path + 1, NULL);
+	}
+	return g_strdup(path);
+}
+
+// look for font in each directory of fontpath, returning the first match
+// (or the font itself if it's already a path); NULL if nothing was found
+gchar *find_font(const gchar *font, JsonArray *fontpath) {
+	if (strchr(font, '/') != NULL) {
+		gchar *direct = expand_home(font);
+		if (g_file_test(direct, G_FILE_TEST_IS_REGULAR)) {
+			return direct;
+		}
+		g_free(direct);
+		return NULL;
+	}
+
+	for (guint index = 0; index < json_array_get_length(fontpath); index++) {
+		gchar *dir = expand_home(json_array_get_string_element(fontpath, index));
+		gchar *check_file = g_build_filename(dir, font, NULL);
+		g_free(dir);
+		if (g_file_test(check_file, G_FILE_TEST_IS_REGULAR)) {
+			return check_file;
+		}
+		g_free(check_file);
+	}
+
+	return NULL;
+}
+
 void initializations() {
 	JsonParser *parser;
 	JsonNode *root;
@@ -323,19 +349,23 @@ void initializations() {
 	// get fontpath
 	fontpath = json_object_get_array_member(jsonObj, "fontpath");
 
-	// does font exist?
-	for (guint index = 0; index < json_array_get_length(fontpath); index++) {
-		const gchar *thispath;
-		thispath = json_array_get_string_element(fontpath, index);
-		gchar *check_file = g_strconcat(thispath, "/", font, NULL);
-		if (file_exists(check_file)) {
-			font = check_file;
-			printf("found font=%s\n", font);
+	// find the font: first match in fontpath wins
+	gchar *font_file = find_font(font, fontpath);
+	if (font_file == NULL) {
+		fprintf(stderr, "ERROR: unable to find font %s, searched:\n", font);
+		for (guint index = 0; index < json_array_get_length(fontpath); index++) {
+			gchar *dir = expand_home(json_array_get_string_element(fontpath, index));
+			fprintf(stderr, "\t%s\n", dir);
+			g_free(dir);
 		}
+		g_object_unref(parser);
+		exit(EXIT_FAILURE);
 	}
+	printf("found font=%s\n", font_file);
 
 	// read font in
-	read_font(font); // exits on its own errors
+	read_font(font_file); // exits on its own errors
+	g_free(font_file);
 
 	// get timezones
 	JsonArray *timezones_handle = json_object_get_array_member(jsonObj, "timezones");

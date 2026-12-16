@@ -42,7 +42,19 @@ make
 
 macOS doesn't ship any PSF console fonts, so you'll need to grab one (the
 default is `Lat7-Terminus32x16.psf.gz` from Debian's `console-setup` or the
-Terminus font project) and drop it in the directory you run `cclock` from.
+Terminus font project) and drop it somewhere on the font search path.
+
+`cclock` looks for the font in these directories, in order, and uses the
+first match:
+
+1. `.` (the directory you run `cclock` from)
+2. `./fonts`
+3. `~/.local/share/consolefonts`
+4. `/usr/share/consolefonts` (Debian/Ubuntu)
+5. `/usr/lib/kbd/consolefonts` (Fedora/RHEL)
+
+If it can't find the font anywhere, it lists the directories it searched and
+exits non-zero.
 
 TODO
 ----
