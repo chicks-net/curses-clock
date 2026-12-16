@@ -54,6 +54,11 @@ first match:
 4. `/usr/share/consolefonts` (Debian/Ubuntu)
 5. `/usr/lib/kbd/consolefonts` (Fedora/RHEL)
 
+Fonts can be gzipped (`.psf.gz`, like most distro console fonts) or
+uncompressed (`.psf`, `.psfu`, like Spleen's releases or Terminus built from
+source). `cclock` checks for the gzip magic bytes rather than trusting the
+file extension, and both PSF v1 and v2 are supported.
+
 If it can't find the font anywhere, it lists the directories it searched and
 exits non-zero.
 

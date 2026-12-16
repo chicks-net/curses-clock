@@ -174,6 +174,7 @@ int read_font(const char *filename) {
 		g_object_unref(gz);
 		g_object_unref(mem);
 	} else {
+		// uncompressed font (.psf, .psfu): use the bytes as-is
 		got = MIN(raw_len, sizeof(myfont.data));
 		memcpy(myfont.data, raw, got);
 	}
