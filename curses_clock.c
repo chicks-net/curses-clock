@@ -443,7 +443,11 @@ gchar *find_font(const gchar *font, JsonArray *fontpath) {
 	}
 
 	for (guint index = 0; index < json_array_get_length(fontpath); index++) {
-		gchar *dir = expand_home(json_array_get_string_element(fontpath, index));
+		const gchar *entry = json_array_get_string_element(fontpath, index);
+		if (entry == NULL) {
+			continue; // not a string: nothing sensible to search
+		}
+		gchar *dir = expand_home(entry);
 		gchar *check_file = g_build_filename(dir, font, NULL);
 		g_free(dir);
 		if (g_file_test(check_file, G_FILE_TEST_IS_REGULAR)) {
@@ -455,10 +459,70 @@ gchar *find_font(const gchar *font, JsonArray *fontpath) {
 	return NULL;
 }
 
+// $XDG_CONFIG_HOME/curses-clock/config.json, or ~/.config/curses-clock/config.json
+// when XDG_CONFIG_HOME isn't set; caller frees the result
+gchar *user_config_path() {
+	return g_build_filename(g_get_user_config_dir(), "curses-clock", "config.json", NULL);
+}
+
+// Parse the user's config file if there is one. Returns the parser (which
+// owns *obj) or NULL with *obj set to NULL when there's no config file.
+// A config that exists but won't parse is fatal: better to say so than to
+// quietly ignore it and leave someone wondering why their timezones vanished.
+JsonParser *load_user_config(JsonObject **obj) {
+	gchar *path = user_config_path();
+	GError *error = NULL;
+
+	*obj = NULL;
+	if (!g_file_test(path, G_FILE_TEST_EXISTS)) {
+		printf("no config at %s, using the built-in default\n", path);
+		g_free(path);
+		return NULL;
+	}
+
+	JsonParser *parser = json_parser_new();
+	if (!json_parser_load_from_file(parser, path, &error)) {
+		// json-glib's message leads with "file:line:column:" already
+		fprintf(stderr, "ERROR: unable to parse config: %s\n", error->message);
+		g_error_free(error);
+		g_object_unref(parser);
+		g_free(path);
+		exit(EXIT_FAILURE);
+	}
+
+	JsonNode *root = json_parser_get_root(parser);
+	if (root == NULL || !JSON_NODE_HOLDS_OBJECT(root)) {
+		fprintf(stderr, "ERROR: config %s must be a JSON object ({ ... })\n", path);
+		g_object_unref(parser);
+		g_free(path);
+		exit(EXIT_FAILURE);
+	}
+
+	printf("using config %s\n", path);
+	*obj = json_node_get_object(root);
+	g_free(path);
+	return parser;
+}
+
+// A config setting: the user's value when they gave one of the right type,
+// otherwise the built-in default. Settings the user leaves out fall back
+// one at a time, so a config with just "timezones" still gets a font.
+JsonNode *config_member(JsonObject *user, JsonObject *defaults, const gchar *name, JsonNodeType type) {
+	if (user != NULL && json_object_has_member(user, name)) {
+		JsonNode *node = json_object_get_member(user, name);
+		if (JSON_NODE_TYPE(node) == type &&
+		    (type != JSON_NODE_VALUE || json_node_get_value_type(node) == G_TYPE_STRING)) {
+			return node;
+		}
+		fprintf(stderr, "WARNING: config setting \"%s\" should be %s, using the default\n",
+		        name, type == JSON_NODE_ARRAY ? "an array of strings" : "a string");
+	}
+	return json_object_get_member(defaults, name);
+}
+
 void initializations() {
-	JsonParser *parser;
-	JsonNode *root;
-	JsonObject *jsonObj;
+	JsonParser *default_parser, *user_parser;
+	JsonObject *defaultObj, *userObj;
 	GError *error;
 	JsonArray *fontpath;
 
@@ -467,42 +531,43 @@ void initializations() {
 	g_log_set_handler(NULL, G_LOG_LEVEL_WARNING | G_LOG_LEVEL_MESSAGE | G_LOG_LEVEL_INFO | G_LOG_LEVEL_DEBUG,
 	                  LogToFile, NULL);
 
-	// parse JSON
+	// parse JSON: the built-in default always, plus the user's config if any
 #if !defined(GLIB_VERSION_2_36)
 	g_type_init();
 #endif
-	parser = json_parser_new();
+	default_parser = json_parser_new();
 
 	error = NULL;
-	json_parser_load_from_data(parser, default_config, strlen(default_config), &error);
-	if (error) {
-		endwin();
-		g_print("Unable to parse config: %s\n", error->message);
+	if (!json_parser_load_from_data(default_parser, default_config, -1, &error)) {
+		g_print("Unable to parse built-in config: %s\n", error->message);
 		g_print("%s\n", default_config);
 		g_error_free(error);
-		g_object_unref(parser);
+		g_object_unref(default_parser);
 		exit(EXIT_FAILURE);
 	}
+	defaultObj = json_node_get_object(json_parser_get_root(default_parser));
 
-	root = json_parser_get_root(parser);
-	jsonObj = json_node_get_object(root);
+	user_parser = load_user_config(&userObj);
 
 	// get font
-	const gchar *font = json_object_get_string_member(jsonObj, "font");
+	const gchar *font = json_node_get_string(config_member(userObj, defaultObj, "font", JSON_NODE_VALUE));
 
 	// get fontpath
-	fontpath = json_object_get_array_member(jsonObj, "fontpath");
+	fontpath = json_node_get_array(config_member(userObj, defaultObj, "fontpath", JSON_NODE_ARRAY));
 
 	// find the font: first match in fontpath wins
 	gchar *font_file = find_font(font, fontpath);
 	if (font_file == NULL) {
 		fprintf(stderr, "ERROR: unable to find font %s, searched:\n", font);
 		for (guint index = 0; index < json_array_get_length(fontpath); index++) {
-			gchar *dir = expand_home(json_array_get_string_element(fontpath, index));
+			const gchar *entry = json_array_get_string_element(fontpath, index);
+			if (entry == NULL) {
+				continue;
+			}
+			gchar *dir = expand_home(entry);
 			fprintf(stderr, "\t%s\n", dir);
 			g_free(dir);
 		}
-		g_object_unref(parser);
 		exit(EXIT_FAILURE);
 	}
 	printf("found font=%s\n", font_file);
@@ -512,7 +577,7 @@ void initializations() {
 	g_free(font_file);
 
 	// get timezones
-	JsonArray *timezones_handle = json_object_get_array_member(jsonObj, "timezones");
+	JsonArray *timezones_handle = json_node_get_array(config_member(userObj, defaultObj, "timezones", JSON_NODE_ARRAY));
 	int tz_count = 0;
 	for (guint index = 0; index < json_array_get_length(timezones_handle); index++) {
 		const gchar *tz = json_array_get_string_element(timezones_handle, index);
@@ -529,7 +594,10 @@ void initializations() {
 	printf("displaying %i timezones\n", tz_count);
 
 	// clean up
-	g_object_unref(parser);
+	if (user_parser != NULL) {
+		g_object_unref(user_parser);
+	}
+	g_object_unref(default_parser);
 }
 
 void big_display(int x, int y, char *string_small, short color) {
