@@ -21,8 +21,10 @@ Known failures, which is sort of the point of test fonts:
   `bytes_per_row` is calculated with integer division (`ceil(12 / 8)` is 1,
   not 2). That's tracked in
   [#5](https://github.com/chicks-net/curses-clock/issues/5).
-- `spleen-32x64.psfu` is 128 KiB and overflows the font buffer before the
-  "more than 2 bytes per row" check ever gets a look at it.
+- `spleen-32x64.psfu` is about 130 KB, which exceeds the 128 KiB font buffer,
+  so it gets rejected before the "more than 2 bytes per row" check ever gets
+  a look at it. That's tracked in
+  [#19](https://github.com/chicks-net/curses-clock/issues/19).
 
 ## Licenses
 
