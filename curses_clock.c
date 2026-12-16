@@ -490,10 +490,6 @@ void initializations() {
 
 	// clean up
 	g_object_unref(parser);
-
-	//	cbreak(); // cbreak so they don't have to hit enter to exit
-	getmaxyx(stdscr, rows, columns); // get current window size
-	nodelay(stdscr, TRUE);           // read characters in non-blocking mode
 }
 
 int kbhit() {
@@ -547,59 +543,113 @@ void big_display(int x, int y, char *string_small, short color) {
 	attroff(COLOR_PAIR(1));
 }
 
-void display_clock() {
-	int centerx, centery;
-	char *time_string;
-	gchar *gtime_string;
-	time_t now;
-	size_t width;
-	while (1) {
-		clear();
-		centerx = rows / 2;
-		centery = columns / 2;
+// screen columns a string takes up when drawn by big_display()
+int big_width(const char *s) {
+	return strlen(s) * (myfont.width + 1);
+}
 
-		now = time(NULL);
-		time_string = ctime(&now);
+// does the window have room for the big HH:MM:SS clock plus its date line?
+gboolean big_fits() {
+	return big_width("00:00:00") <= columns && 2 + myfont.height + 1 <= rows;
+}
 
-		GDateTime *date = g_date_time_new_now_local();
+// starting column to center something w columns wide, never off the left edge
+int center_col(int w) {
+	return MAX(0, (columns - w) / 2);
+}
 
-		gtime_string = g_date_time_format(date, "%H:%M:%S");
-		int big_width = strlen(gtime_string) * myfont.width;
-		big_display(2, centery - (big_width / 2), (char *)gtime_string, COLOR_RED);
+// big digits for the local time and each timezone that fits
+void draw_big() {
+	GDateTime *date = g_date_time_new_now_local();
 
-		const gchar *day = g_date_time_format(date, "%Z UTC%z %a %e %b %Y");
-		width = strlen(day);
-		mvprintw(2 + myfont.height, centery - (width / 2), "%s", day);
+	gchar *time_string = g_date_time_format(date, "%H:%M:%S");
+	big_display(2, center_col(big_width(time_string)), time_string, COLOR_RED);
+	g_free(time_string);
 
-		int top_line = 2 + myfont.height + 2;
-		// loop through timezones;
-		for (guint index = 0; timezones[index] != NULL; index++) {
-			char *tz = timezones[index];
+	gchar *day = g_date_time_format(date, "%Z UTC%z %a %e %b %Y");
+	mvprintw(2 + myfont.height, center_col(strlen(day)), "%s", day);
+	g_free(day);
+	g_date_time_unref(date);
 
-			if (strlen(tz) && (top_line + myfont.height < rows)) {
-				GTimeZone *zone = g_time_zone_new(timezones[index]);
-				GDateTime *zoned_datetime = g_date_time_new_now(zone);
-				gchar *zoned_time_string = g_date_time_format(zoned_datetime, "%H:%M");
-				// mvprintw(top_line,4,"%s %s",zoned_time_string,timezones[index]);
-				big_width = strlen(zoned_time_string) * myfont.width;
-				big_display(top_line, centery - (big_width / 2), (char *)zoned_time_string, COLOR_BLUE);
-				top_line += myfont.height;
+	int top_line = 2 + myfont.height + 2;
+	for (guint index = 0; timezones[index] != NULL; index++) {
+		char *tz = timezones[index];
 
-				day = g_date_time_format(zoned_datetime, "%Z UTC%z %a %e %b %Y");
-				width = strlen(day);
-				mvprintw(top_line, centery - (width / 2), "%s", day);
-				top_line += 2;
-			}
+		if (strlen(tz) && (top_line + myfont.height < rows)) {
+			GTimeZone *zone = g_time_zone_new(tz);
+			GDateTime *zoned = g_date_time_new_now(zone);
+			gchar *zoned_time = g_date_time_format(zoned, "%H:%M");
+			big_display(top_line, center_col(big_width(zoned_time)), zoned_time, COLOR_BLUE);
+			top_line += myfont.height;
+			g_free(zoned_time);
+
+			gchar *zoned_day = g_date_time_format(zoned, "%Z UTC%z %a %e %b %Y");
+			mvprintw(top_line, center_col(strlen(zoned_day)), "%s", zoned_day);
+			top_line += 2;
+			g_free(zoned_day);
+
+			g_date_time_unref(zoned);
+			g_time_zone_unref(zone);
 		}
+	}
+}
 
+// plain text fallback for windows too small for the big digits
+void draw_plain() {
+	GDateTime *date = g_date_time_new_now_local();
+	gchar *line = g_date_time_format(date, "%H:%M:%S %Z UTC%z %a %e %b %Y");
+	mvprintw(0, center_col(strlen(line)), "%s", line);
+	g_free(line);
+	g_date_time_unref(date);
+
+	int top_line = 2;
+	for (guint index = 0; timezones[index] != NULL && top_line < rows; index++) {
+		char *tz = timezones[index];
+
+		if (strlen(tz)) {
+			GTimeZone *zone = g_time_zone_new(tz);
+			GDateTime *zoned = g_date_time_new_now(zone);
+			gchar *zoned_line = g_date_time_format(zoned, "%H:%M %Z UTC%z %a %e %b %Y");
+			mvprintw(top_line, center_col(strlen(zoned_line)), "%s", zoned_line);
+			top_line++;
+			g_free(zoned_line);
+			g_date_time_unref(zoned);
+			g_time_zone_unref(zone);
+		}
+	}
+}
+
+// wait until the next second ticks over, returning early if the window
+// gets resized; ncurses turns SIGWINCH into KEY_RESIZE from getch()
+void wait_for_tick() {
+	while (1) {
+		gint64 now_ms = g_get_real_time() / 1000;
+		int left = 1000 - (int)(now_ms % 1000);
+		timeout(left);
+
+		int ch = getch();
+		if (ch == KEY_RESIZE) {
+			getmaxyx(stdscr, rows, columns);
+			return;
+		}
+		if (ch == ERR) {
+			return; // timed out: time for the next second
+		}
+		// any other key is ignored for now
+	}
+}
+
+void display_clock() {
+	while (1) {
+		erase();
+		if (big_fits()) {
+			draw_big();
+		} else {
+			draw_plain();
+		}
 		refresh(); // Print it on to the real screen
-		           /*		if (kbhit()) {
-		                                   return;
-		                           }
-		           */
 
-		getmaxyx(stdscr, rows, columns); // get current window size
-		sleep(1);
+		wait_for_tick();
 	}
 }
 
@@ -608,7 +658,8 @@ int main() {
 	printf("https://github.com/chicks-net/curses-clock\n\n"); // Print source URL
 
 	initializations();
-	initscr(); // Start curses mode
+	initscr();            // Start curses mode
+	keypad(stdscr, TRUE); // deliver KEY_RESIZE (and friends) from getch()
 
 	// color or death!
 	if (has_colors() == FALSE) {
