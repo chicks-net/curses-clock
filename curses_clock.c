@@ -492,26 +492,11 @@ void initializations() {
 	g_object_unref(parser);
 }
 
-int kbhit() {
-	int ch = getch();
-
-	if (ch != ERR) {
-		ungetch(ch);
-		return (1);
-	} else {
-		return (0);
-	}
-}
-
 void big_display(int x, int y, char *string_small, short color) {
 	int maxi = columns / (myfont.width + 1);
 
 	g_warning("big_display(%i,%i,\"%s\",%i)", x, y, string_small, color);
 
-	// color for clock digits
-	for (int c = 0; c < 8; c++) {
-		init_pair(c, COLOR_BLACK, c);
-	}
 	attron(COLOR_PAIR(color));
 
 	for (int line = 0; line < myfont.height; line++) {
@@ -540,7 +525,7 @@ void big_display(int x, int y, char *string_small, short color) {
 		}
 		x++;
 	}
-	attroff(COLOR_PAIR(1));
+	attroff(COLOR_PAIR(color));
 }
 
 // screen columns a string takes up when drawn by big_display()
@@ -620,8 +605,9 @@ void draw_plain() {
 }
 
 // wait until the next second ticks over, returning early if the window
-// gets resized; ncurses turns SIGWINCH into KEY_RESIZE from getch()
-void wait_for_tick() {
+// gets resized; ncurses turns SIGWINCH into KEY_RESIZE from getch().
+// Returns FALSE when the user hits a key and the clock should quit.
+gboolean wait_for_tick() {
 	while (1) {
 		gint64 now_ms = g_get_real_time() / 1000;
 		int left = 1000 - (int)(now_ms % 1000);
@@ -630,17 +616,19 @@ void wait_for_tick() {
 		int ch = getch();
 		if (ch == KEY_RESIZE) {
 			getmaxyx(stdscr, rows, columns);
-			return;
+			return TRUE;
 		}
 		if (ch == ERR) {
-			return; // timed out: time for the next second
+			return TRUE; // timed out: time for the next second
 		}
-		// any other key is ignored for now
+		return FALSE; // any other key (q, space, whatever) quits
 	}
 }
 
 void display_clock() {
-	while (1) {
+	gboolean running = TRUE;
+
+	while (running) {
 		erase();
 		if (big_fits()) {
 			draw_big();
@@ -649,7 +637,7 @@ void display_clock() {
 		}
 		refresh(); // Print it on to the real screen
 
-		wait_for_tick();
+		running = wait_for_tick();
 	}
 }
 
@@ -659,6 +647,8 @@ int main() {
 
 	initializations();
 	initscr();            // Start curses mode
+	cbreak();             // hand us keys as they're typed, no waiting for Enter
+	noecho();             // and don't splat them on the screen
 	keypad(stdscr, TRUE); // deliver KEY_RESIZE (and friends) from getch()
 
 	// color or death!
@@ -668,6 +658,13 @@ int main() {
 		exit(64);
 	}
 	start_color();
+
+	// color pairs for the clock digits: black on each of the 8 basic colors.
+	// Pair 0 is reserved for the terminal default and can't be changed, so
+	// start at 1 (COLOR_RED) and the pair number matches the color number.
+	for (short c = 1; c < 8; c++) {
+		init_pair(c, COLOR_BLACK, c);
+	}
 
 	getmaxyx(stdscr, rows, columns);                          // get current window size
 	printw("Welcome to Curses Clock\n\n");                    // Reprint welcome message
