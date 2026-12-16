@@ -58,6 +58,8 @@ struct Font {
 		} header;
 	};
 	unsigned int charmap[512];
+	gsize size;              // bytes of font data actually loaded
+	GHashTable *unicode_map; // code point -> glyph index, NULL if the font has no unicode table
 };
 
 struct Font myfont;
@@ -92,10 +94,28 @@ const char *byte_to_binary(int x) {
 	return b;
 }
 
+// glyph index for a code point: from the font's unicode table when it has
+// one, otherwise assume glyph index == code point (true for many Latin fonts)
+unsigned int glyph_for(gunichar cp) {
+	gpointer glyph;
+
+	if (myfont.unicode_map != NULL &&
+	    g_hash_table_lookup_extended(myfont.unicode_map, GUINT_TO_POINTER(cp), NULL, &glyph) &&
+	    GPOINTER_TO_UINT(glyph) < G_N_ELEMENTS(myfont.charmap)) {
+		return GPOINTER_TO_UINT(glyph);
+	}
+
+	if (cp < (gunichar)myfont.glyphs && cp < G_N_ELEMENTS(myfont.charmap)) {
+		return cp;
+	}
+
+	return 0;
+}
+
 // one row of a glyph, left-aligned in bytes_per_row * 8 bits, with the
 // padding bits past the font's width masked off
 guint16 get_segment(unsigned char c, int line) {
-	unsigned int row = myfont.charmap[c] + line * myfont.bytes_per_row;
+	unsigned int row = myfont.charmap[glyph_for(c)] + line * myfont.bytes_per_row;
 	guint16 segment;
 
 	if (myfont.bytes_per_row == 1) {
@@ -159,7 +179,68 @@ void digits_test() {
 	printf("END of digits_test()\n");
 }
 
+// remember the first glyph that claims a code point; later duplicates lose
+void map_code_point(gunichar cp, unsigned int glyph) {
+	if (!g_hash_table_contains(myfont.unicode_map, GUINT_TO_POINTER(cp))) {
+		g_hash_table_insert(myfont.unicode_map, GUINT_TO_POINTER(cp), GUINT_TO_POINTER(glyph));
+	}
+}
+
+// PSF v1 unicode table: for each glyph, little-endian 16-bit code points
+// ending with 0xFFFF; 0xFFFE starts multi-code-point sequences, which we skip
+void read_unicode_table_v1(gsize pos) {
+	myfont.unicode_map = g_hash_table_new(g_direct_hash, g_direct_equal);
+
+	for (int glyph = 0; glyph < myfont.glyphs && pos + 1 < myfont.size; glyph++) {
+		gboolean in_sequence = FALSE;
+		while (pos + 1 < myfont.size) {
+			guint16 cp = myfont.data[pos] | (myfont.data[pos + 1] << 8);
+			pos += 2;
+			if (cp == 0xFFFF) {
+				break;
+			} else if (cp == 0xFFFE) {
+				in_sequence = TRUE;
+			} else if (!in_sequence) {
+				map_code_point(cp, glyph);
+			}
+		}
+	}
+}
+
+// PSF v2 unicode table: for each glyph, UTF-8 code points ending with 0xFF;
+// 0xFE starts multi-code-point sequences, which we skip
+void read_unicode_table_v2(gsize pos) {
+	myfont.unicode_map = g_hash_table_new(g_direct_hash, g_direct_equal);
+
+	for (int glyph = 0; glyph < myfont.glyphs && pos < myfont.size; glyph++) {
+		gboolean in_sequence = FALSE;
+		while (pos < myfont.size) {
+			unsigned char b = myfont.data[pos];
+			if (b == 0xFF) {
+				pos++;
+				break;
+			} else if (b == 0xFE) {
+				in_sequence = TRUE;
+				pos++;
+				continue;
+			}
+
+			gunichar cp = g_utf8_get_char_validated((const gchar *)&myfont.data[pos], myfont.size - pos);
+			if (cp == (gunichar)-1 || cp == (gunichar)-2) {
+				// bad UTF-8: skip a byte and keep going
+				pos++;
+				continue;
+			}
+			pos += g_unichar_to_utf8(cp, NULL);
+			if (!in_sequence) {
+				map_code_point(cp, glyph);
+			}
+		}
+	}
+}
+
 int read_font(const char *filename) {
+	gboolean has_unicode_table = FALSE;
 	gchar *raw = NULL;
 	gsize raw_len = 0;
 	gsize got = 0;
@@ -191,6 +272,7 @@ int read_font(const char *filename) {
 	}
 	g_free(raw);
 
+	myfont.size = got;
 	printf("font %s is %i bytes uncompressed\n", filename, (int)got);
 
 	if (got == sizeof(myfont.data)) {
@@ -207,11 +289,13 @@ int read_font(const char *filename) {
 		myfont.font_start = 4;
 		myfont.height = myfont.char_size = (myfont.data[3] & 0xff);
 		gint16 mode = (myfont.data[2] & 0xff);
-		if (mode & 0b001) {
+		if (mode & 0x01) { // PSF1_MODE512
 			myfont.glyphs = 512;
 		} else {
 			myfont.glyphs = 256;
 		}
+		// PSF1_MODEHASTAB or PSF1_MODEHASSEQ: kbd treats either as "has a table"
+		has_unicode_table = (mode & 0x06) != 0;
 		//		printf("FONT[0-4]: x%02x x%02x x%02x x%02x\n",myfont.data[0] & 0xff, myfont.data[1] & 0xff, myfont.data[2] & 0xff, myfont.data[3] & 0xff );
 		printf("FONT: width=%i height=%i bytes_per_row=%i glyphs=%i\n", myfont.width, myfont.height, myfont.bytes_per_row, myfont.glyphs);
 	} else if (
@@ -259,6 +343,7 @@ int read_font(const char *filename) {
 		myfont.width = myfont.header.width;
 		myfont.char_size = myfont.header.char_size;
 		myfont.font_start = myfont.header.header_size;
+		has_unicode_table = (myfont.header.flags & 0x01) != 0; // PSF2_HAS_UNICODE_TABLE
 
 		printf("%s is a v2 PSF\n\twith %i %ix%i characters, %i bytes each for %i total bytes of chardata.\n",
 		       filename, myfont.glyphs, myfont.height, myfont.width, myfont.char_size,
@@ -269,6 +354,23 @@ int read_font(const char *filename) {
 		printf("FONT[0-3]: x%02x x%02x x%02x x%02x\n", myfont.data[0] & 0xff, myfont.data[1] & 0xff, myfont.data[2] & 0xff, myfont.data[3] & 0xff);
 		printf("ERROR: font %s is a not a recognized PSF version, exiting.\n", filename);
 		exit(4);
+	}
+
+	gsize table_start = myfont.font_start + (gsize)myfont.glyphs * myfont.char_size;
+	if (table_start > myfont.size) {
+		printf("ERROR: font %s is truncated: glyph data needs %lu bytes but only %lu were read, exiting.\n",
+		       filename, (unsigned long)table_start, (unsigned long)myfont.size);
+		exit(9);
+	}
+	if (has_unicode_table) {
+		if (myfont.font_start == 4) {
+			read_unicode_table_v1(table_start);
+		} else {
+			read_unicode_table_v2(table_start);
+		}
+		printf("FONT: unicode table maps %u code points\n", g_hash_table_size(myfont.unicode_map));
+	} else {
+		printf("FONT: no unicode table, assuming glyph index == ASCII code\n");
 	}
 
 	unsigned int font_pos = myfont.font_start;

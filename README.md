@@ -59,6 +59,12 @@ uncompressed (`.psf`, `.psfu`, like Spleen's releases or Terminus built from
 source). `cclock` checks for the gzip magic bytes rather than trusting the
 file extension, and both PSF v1 and v2 are supported.
 
+When a font carries a unicode table (the `u` in `.psfu`, though plenty of
+`.psf.gz` fonts have one too), `cclock` uses it to find the glyphs for the
+digits, `:` and space. Fonts without a table are assumed to put each ASCII
+character at the glyph with the same number, which holds for most Latin
+console fonts.
+
 If it can't find the font anywhere, it lists the directories it searched and
 exits non-zero.
 
