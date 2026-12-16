@@ -1,0 +1,5 @@
+# .gitattributes
+
+# .just/ modules are vendored template tooling - keep them out of
+# GitHub language statistics (added by clean_template)
+.just/** linguist-vendored

@@ -1,0 +1,19 @@
+# .repo.toml
+
+[about]
+description = "A clock based on curses in C"
+topics = ["c", "cli", "clock", "curses", "shell"]
+license = "GPL-2.0-only"
+
+[urls]
+git_ssh = "git@github.com:chicks-net/curses-clock.git"
+web_url = "https://github.com/chicks-net/curses-clock"
+
+[flags]
+claude = false
+claude-review = false
+copilot-review = false
+standard-release = true
+# pr/again record the full flow into .cache/*.cast; casts may capture
+# sensitive output (gh, tokens, file dumps) - review before sharing
+asciinema-record = false

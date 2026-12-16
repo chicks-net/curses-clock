@@ -1,0 +1,8 @@
+---
+# Keep the existing tab-indented style; formatting is checked by super-linter
+BasedOnStyle: LLVM
+UseTab: ForIndentation
+IndentWidth: 8
+TabWidth: 8
+ColumnLimit: 0
+SortIncludes: Never
