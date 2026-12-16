@@ -426,7 +426,7 @@ int read_font(const char *filename) {
 	// charmap only has room for 512 glyphs, and get_segment() only looks up 256
 	int mapped_glyphs = MIN(myfont.glyphs, (int)G_N_ELEMENTS(myfont.charmap));
 	for (int c = 0; c < mapped_glyphs; c++) {
-		printf("c=%i <<%c>> starts at %i:\n", c, c, font_pos);
+		// printf("c=%i <<%c>> starts at %i:\n", c, c, font_pos);
 #if 0
 		for(int l = 0; l < myfont.height; l++) {
 			unsigned char segment = myfont.data[font_pos+l] & 0xff;
