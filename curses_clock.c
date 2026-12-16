@@ -71,17 +71,47 @@ GTimeZone *zones[MAX_TIMEZONES + 1]; // NULL-terminated, built once at startup
  *        functions
  */
 
+static FILE *logfile = NULL; // open only when CCLOCK_DEBUG is set
+
+// Every GLib message below error/critical lands here. Without CCLOCK_DEBUG
+// they're dropped: stderr is the curses screen, so printing them would just
+// scribble over the clock.
 void LogToFile(const gchar *log_domain, GLogLevelFlags log_level,
                const gchar *message, gpointer user_data) {
-	FILE *logfile = fopen("curses_clock.log", "a");
 	if (logfile == NULL) {
-		/* Fall back to console output if unable to open file */
-		printf("Rerouted to console: %s\n", message);
 		return;
 	}
 
 	fprintf(logfile, "%s\n", message);
-	fclose(logfile);
+}
+
+// Open $XDG_STATE_HOME/curses-clock/curses_clock.log if CCLOCK_DEBUG is set
+// to anything but "" or "0". Returns quietly with logging off otherwise.
+void open_debug_log() {
+	const gchar *debug = g_getenv("CCLOCK_DEBUG");
+	if (debug == NULL || debug[0] == '\0' || g_strcmp0(debug, "0") == 0) {
+		return;
+	}
+
+#if GLIB_CHECK_VERSION(2, 72, 0)
+	gchar *dir = g_build_filename(g_get_user_state_dir(), "curses-clock", NULL);
+#else
+	const gchar *state_home = g_getenv("XDG_STATE_HOME");
+	gchar *dir = (state_home != NULL && state_home[0] != '\0')
+	                 ? g_build_filename(state_home, "curses-clock", NULL)
+	                 : g_build_filename(g_get_home_dir(), ".local", "state", "curses-clock", NULL);
+#endif
+	gchar *path = g_build_filename(dir, "curses_clock.log", NULL);
+
+	if (g_mkdir_with_parents(dir, 0700) != 0 || (logfile = g_fopen(path, "a")) == NULL) {
+		fprintf(stderr, "CCLOCK_DEBUG: unable to open %s, logging disabled\n", path);
+	} else {
+		setvbuf(logfile, NULL, _IOLBF, 0); // line buffered, so a crash doesn't eat the tail
+		printf("debug log: %s\n", path);
+	}
+
+	g_free(path);
+	g_free(dir);
 }
 
 const char *byte_to_binary(int x) {
@@ -432,8 +462,10 @@ void initializations() {
 	GError *error;
 	JsonArray *fontpath;
 
-	// log to file
-	g_log_set_handler(NULL, G_LOG_LEVEL_WARNING | G_LOG_LEVEL_DEBUG, LogToFile, NULL);
+	// log to file, but only if CCLOCK_DEBUG asked for it
+	open_debug_log();
+	g_log_set_handler(NULL, G_LOG_LEVEL_WARNING | G_LOG_LEVEL_MESSAGE | G_LOG_LEVEL_INFO | G_LOG_LEVEL_DEBUG,
+	                  LogToFile, NULL);
 
 	// parse JSON
 #if !defined(GLIB_VERSION_2_36)
@@ -503,7 +535,7 @@ void initializations() {
 void big_display(int x, int y, char *string_small, short color) {
 	int maxi = columns / (myfont.width + 1);
 
-	g_warning("big_display(%i,%i,\"%s\",%i)", x, y, string_small, color);
+	g_debug("big_display(%i,%i,\"%s\",%i)", x, y, string_small, color);
 
 	attron(COLOR_PAIR(color));
 
@@ -678,6 +710,10 @@ int main() {
 
 	for (guint index = 0; zones[index] != NULL; index++) {
 		g_time_zone_unref(zones[index]);
+	}
+
+	if (logfile != NULL) {
+		fclose(logfile);
 	}
 
 	printf("exiting because the user hit a key\n");
