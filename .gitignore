@@ -30,3 +30,6 @@ cclock
 # Generated repo metadata (run 'just repo_toml_generate' to regenerate)
 /.just/repo-toml.sh
 /.just/copilot_backups/
+
+# runtime debris (cclock writes curses_clock.log to the current directory)
+*.log
