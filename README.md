@@ -23,8 +23,26 @@ Inspirations
 Build Requirements
 ------------------
 
-- ncurses headers and libs (package libncurses5-dev in debian, ncurses-devel in RH)
-- glib-json (package libjson-glib-dev in debian, json-glib-devel in RH)
+You need a C compiler, `make`, `pkg-config`, and the development packages for:
+
+| Library    | Debian/Ubuntu      | Red Hat/Fedora    | macOS (Homebrew) |
+|------------|--------------------|-------------------|------------------|
+| ncurses    | `libncurses-dev`   | `ncurses-devel`   | `ncurses`        |
+| glib/gio   | `libglib2.0-dev`   | `glib2-devel`     | `glib`           |
+| json-glib  | `libjson-glib-dev` | `json-glib-devel` | `json-glib`      |
+| pkg-config | `pkg-config`       | `pkgconf`         | `pkgconf`        |
+
+On macOS that boils down to:
+
+```bash
+brew install glib json-glib ncurses pkgconf
+make
+./cclock
+```
+
+macOS doesn't ship any PSF console fonts, so you'll need to grab one (the
+default is `Lat7-Terminus32x16.psf.gz` from Debian's `console-setup` or the
+Terminus font project) and drop it in the directory you run `cclock` from.
 
 TODO
 ----
