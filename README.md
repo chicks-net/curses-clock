@@ -16,6 +16,31 @@ Run `make` to generate `cclock` and then run `./cclock`.  Enjoy.
 
 Press any key to quit.
 
+Configuration
+-------------
+
+`cclock` reads `$XDG_CONFIG_HOME/curses-clock/config.json`, which is
+`~/.config/curses-clock/config.json` unless you've moved it. No file, no
+problem: you get the built-in defaults. Something like this works:
+
+```json
+{
+  "timezones": ["America/Los_Angeles", "UTC", "Asia/Kolkata"],
+  "font": "Lat7-Terminus32x16.psf.gz",
+  "fontpath": [".", "./fonts", "~/.local/share/consolefonts"]
+}
+```
+
+Every setting is optional, and anything you leave out (or give the wrong
+type, like a number for `font`) falls back to the default on its own, so a
+file with nothing but `timezones` is fine. The local time is always shown
+first; `timezones` lists the extra zones underneath it. `font` is a filename
+to look for in each `fontpath` directory, or a path (with a `/` in it) to use
+as-is. A `~` at the front of either means your home directory.
+
+If the file is there but isn't valid JSON, `cclock` prints the filename,
+line and column of the problem and exits rather than guessing what you meant.
+
 Debugging
 ---------
 
@@ -61,8 +86,8 @@ macOS doesn't ship any PSF console fonts, so this repository bundles a few in
 `cclock` from the repository root and it'll find them. See
 [fonts/README.md](fonts/README.md) for licenses and where to get more.
 
-`cclock` looks for the font in these directories, in order, and uses the
-first match:
+Unless your config sets its own `fontpath`, `cclock` looks for the font in
+these directories, in order, and uses the first match:
 
 1. `.` (the directory you run `cclock` from)
 2. `./fonts`
