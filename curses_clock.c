@@ -1,5 +1,6 @@
 
 #include <stdio.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <ncurses.h>
@@ -482,6 +483,56 @@ gchar *user_config_path() {
 	return g_build_filename(g_get_user_config_dir(), "curses-clock", "config.json", NULL);
 }
 
+// Write the built-in default config to user_config_path(), creating the
+// directory if needed, so there's something to start editing from. An
+// existing file is left alone unless force is set. Returns an exit status.
+int write_default_config(gboolean force) {
+	gchar *path = user_config_path();
+	gchar *dir = g_path_get_dirname(path);
+	int status = EXIT_FAILURE;
+
+	if (!force && g_file_test(path, G_FILE_TEST_EXISTS)) {
+		fprintf(stderr, "ERROR: %s already exists, add --force to overwrite it\n", path);
+	} else if (g_mkdir_with_parents(dir, 0755) != 0) {
+		fprintf(stderr, "ERROR: unable to create %s: %s\n", dir, g_strerror(errno));
+	} else {
+		// round-trip through json-glib so the file comes out pretty-printed
+		// instead of as the one long line default_config really is
+		JsonParser *parser = json_parser_new();
+		GError *error = NULL;
+
+		if (!json_parser_load_from_data(parser, default_config, -1, &error)) {
+			fprintf(stderr, "ERROR: unable to parse built-in config: %s\n", error->message);
+			g_error_free(error);
+		} else {
+			JsonGenerator *gen = json_generator_new();
+			json_generator_set_root(gen, json_parser_get_root(parser));
+			json_generator_set_pretty(gen, TRUE);
+			json_generator_set_indent(gen, 2);
+			json_generator_set_indent_char(gen, ' ');
+			gchar *json = json_generator_to_data(gen, NULL);
+			gchar *contents = g_strconcat(json, "\n", NULL);
+
+			if (!g_file_set_contents(path, contents, -1, &error)) {
+				fprintf(stderr, "ERROR: unable to write %s: %s\n", path, error->message);
+				g_error_free(error);
+			} else {
+				printf("wrote default config to %s\n", path);
+				status = EXIT_SUCCESS;
+			}
+
+			g_free(contents);
+			g_free(json);
+			g_object_unref(gen);
+		}
+		g_object_unref(parser);
+	}
+
+	g_free(dir);
+	g_free(path);
+	return status;
+}
+
 // Parse the user's config file if there is one. Returns the parser (which
 // owns *obj) or NULL with *obj set to NULL when there's no config file.
 // A config that exists but won't parse is fatal: better to say so than to
@@ -764,7 +815,40 @@ void display_clock() {
 	}
 }
 
-int main() {
+int main(int argc, char **argv) {
+	gboolean write_config = FALSE;
+	gboolean force = FALSE;
+	GOptionEntry entries[] = {
+	    {"write-config", 0, 0, G_OPTION_ARG_NONE, &write_config,
+	     "Write the built-in default config to the user config file and exit", NULL},
+	    {"force", 0, 0, G_OPTION_ARG_NONE, &force,
+	     "With --write-config, overwrite an existing config file", NULL},
+	    {NULL}};
+	GOptionContext *context = g_option_context_new("- a big curses clock");
+	GError *error = NULL;
+
+	g_option_context_add_main_entries(context, entries, NULL);
+	if (!g_option_context_parse(context, &argc, &argv, &error)) {
+		fprintf(stderr, "%s: %s\n", g_get_prgname(), error->message);
+		fprintf(stderr, "Try '%s --help' for more information.\n", g_get_prgname());
+		g_error_free(error);
+		g_option_context_free(context);
+		return EXIT_FAILURE;
+	}
+	g_option_context_free(context);
+
+	if (argc > 1) {
+		fprintf(stderr, "%s: unexpected argument \"%s\"\n", g_get_prgname(), argv[1]);
+		return EXIT_FAILURE;
+	}
+	if (force && !write_config) {
+		fprintf(stderr, "%s: --force only makes sense with --write-config\n", g_get_prgname());
+		return EXIT_FAILURE;
+	}
+	if (write_config) {
+		return write_default_config(force);
+	}
+
 	printf("Welcome to Curses Clock\n");                      // Print welcome message
 	printf("https://github.com/chicks-net/curses-clock\n\n"); // Print source URL
 
