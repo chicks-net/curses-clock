@@ -21,7 +21,16 @@ Configuration
 
 `cclock` reads `$XDG_CONFIG_HOME/curses-clock/config.json`, which is
 `~/.config/curses-clock/config.json` unless you've moved it. No file, no
-problem: you get the built-in defaults. Something like this works:
+problem: you get the built-in defaults. To get a copy of those defaults to
+edit, run:
+
+```sh
+./cclock --write-config
+```
+
+That creates the directory if it has to and writes the file, but it won't
+clobber a config you already have unless you add `--force`. Something
+shorter like this works too:
 
 ```json
 {
