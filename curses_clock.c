@@ -31,7 +31,7 @@ static const gchar *default_config = "\
                 \"Asia/Singapore\",\
                 \"Asia/Tokyo\"\
 	],\
-	\"font\": \"Lat7-Terminus32x16.psf.gz\",\
+	\"font\": \"spleen-12x24.psfu\",\
 	\"fontpath\": [\
 		\".\",\
 		\"./fonts\",\
@@ -42,23 +42,24 @@ static const gchar *default_config = "\
 }\
 ";
 
+// PSF v2 header, as it sits at the start of the file
+struct Header {
+	guint32 magic;
+	guint32 version;
+	guint32 header_size;
+	guint32 flags;
+	guint32 glyphs;
+	guint32 char_size;
+	guint32 height;
+	guint32 width;
+};
+
 struct Font {
 	int glyphs, height, width, char_size, bytes_per_row, font_start;
-	union {
-		unsigned char data[128 * 1024]; // the biggest I've seen in the wild is <30k
-		struct Header {
-			guint32 magic;
-			guint32 version;
-			guint32 header_size;
-			guint32 flags;
-			guint32 glyphs;
-			guint32 char_size;
-			guint32 height;
-			guint32 width;
-		} header;
-	};
+	unsigned char *data;     // the whole (uncompressed) font, sized to fit
+	gsize size;              // bytes in data
+	struct Header header;    // copied from the start of data for PSF v2 fonts
 	unsigned int charmap[512];
-	gsize size;              // bytes of font data actually loaded
 	GHashTable *unicode_map; // code point -> glyph index, NULL if the font has no unicode table
 };
 
@@ -283,32 +284,44 @@ int read_font(const char *filename) {
 	}
 
 	if (raw_len >= 2 && ((raw[0] & 0xff) == 0x1f) && ((raw[1] & 0xff) == 0x8b)) {
-		// gzip'd font: decompress in-process instead of shelling out to gzip
+		// gzip'd font: decompress in-process instead of shelling out to gzip,
+		// into a memory stream that grows to whatever size the font turns out to be
 		GInputStream *mem = g_memory_input_stream_new_from_data(raw, raw_len, NULL);
 		GZlibDecompressor *gz = g_zlib_decompressor_new(G_ZLIB_COMPRESSOR_FORMAT_GZIP);
 		GInputStream *in = g_converter_input_stream_new(mem, G_CONVERTER(gz));
+		GOutputStream *out = g_memory_output_stream_new_resizable();
 
-		if (!g_input_stream_read_all(in, myfont.data, sizeof(myfont.data), &got, NULL, &error)) {
+		if (g_output_stream_splice(out, in,
+		                           G_OUTPUT_STREAM_SPLICE_CLOSE_SOURCE | G_OUTPUT_STREAM_SPLICE_CLOSE_TARGET,
+		                           NULL, &error) < 0) {
 			printf("ERROR: unable to decompress font %s: %s\n", filename, error->message);
 			exit(1);
 		}
 
+		got = g_memory_output_stream_get_data_size(G_MEMORY_OUTPUT_STREAM(out));
+		myfont.data = g_memory_output_stream_steal_data(G_MEMORY_OUTPUT_STREAM(out));
+
+		g_object_unref(out);
 		g_object_unref(in);
 		g_object_unref(gz);
 		g_object_unref(mem);
+		g_free(raw);
 	} else {
-		// uncompressed font (.psf, .psfu): use the bytes as-is
-		got = MIN(raw_len, sizeof(myfont.data));
-		memcpy(myfont.data, raw, got);
+		// uncompressed font (.psf, .psfu): the file's bytes are the font
+		got = raw_len;
+		myfont.data = (unsigned char *)raw;
 	}
-	g_free(raw);
 
 	myfont.size = got;
 	printf("font %s is %i bytes uncompressed\n", filename, (int)got);
 
-	if (got == sizeof(myfont.data)) {
-		printf("ERROR: font %s is bigger than our buffer can handle, exiting.\n", filename);
-		exit(2);
+	// both PSF versions need at least their magic bytes and header to tell them apart
+	if (got < 4) {
+		printf("ERROR: font %s is too short (%i bytes) to be a PSF font, exiting.\n", filename, (int)got);
+		exit(4);
+	}
+	if (got >= sizeof(myfont.header)) {
+		memcpy(&myfont.header, myfont.data, sizeof(myfont.header));
 	}
 
 	// determine PSF version
@@ -332,6 +345,10 @@ int read_font(const char *filename) {
 	} else if (
 	    ((myfont.data[0] & 0xff) == 0x72) && ((myfont.data[1] & 0xff) == 0xb5) && ((myfont.data[2] & 0xff) == 0x4a) && ((myfont.data[3] & 0xff) == 0x86)) {
 		// v2
+		if (got < sizeof(myfont.header)) {
+			printf("ERROR: font %s is too short (%i bytes) for a v2 PSF header, exiting.\n", filename, (int)got);
+			exit(4);
+		}
 		//		printf("FONT[4-7]: x%02x x%02x x%02x x%02x\n",myfont.data[4] & 0xff, myfont.data[5] & 0xff, myfont.data[6] & 0xff, myfont.data[7] & 0xff );
 		//		printf("FONT[8-11]: x%02x x%02x x%02x x%02x\n",myfont.data[8] & 0xff, myfont.data[9] & 0xff, myfont.data[10] & 0xff, myfont.data[11] & 0xff );
 		//		printf("FONT[8-11]: x%x (version)\n", myfont.header.version);
