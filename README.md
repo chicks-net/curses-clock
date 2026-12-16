@@ -40,9 +40,10 @@ make
 ./cclock
 ```
 
-macOS doesn't ship any PSF console fonts, so you'll need to grab one (the
-default is `Lat7-Terminus32x16.psf.gz` from Debian's `console-setup` or the
-Terminus font project) and drop it somewhere on the font search path.
+macOS doesn't ship any PSF console fonts, so this repository bundles a few in
+[`fonts/`](fonts/), including the default `Lat7-Terminus32x16.psf.gz`. Run
+`cclock` from the repository root and it'll find them. See
+[fonts/README.md](fonts/README.md) for licenses and where to get more.
 
 `cclock` looks for the font in these directories, in order, and uses the
 first match:
