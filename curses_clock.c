@@ -64,7 +64,8 @@ struct Font {
 
 struct Font myfont;
 
-gchar *timezones[20];
+#define MAX_TIMEZONES 20
+GTimeZone *zones[MAX_TIMEZONES + 1]; // NULL-terminated, built once at startup
 
 /********************************
  *        functions
@@ -482,10 +483,17 @@ void initializations() {
 	JsonArray *timezones_handle = json_object_get_array_member(jsonObj, "timezones");
 	int tz_count = 0;
 	for (guint index = 0; index < json_array_get_length(timezones_handle); index++) {
-		timezones[index] = g_strconcat(json_array_get_string_element(timezones_handle, index), NULL);
-		// printf("adding tz %s\n",timezones[index]);
-		tz_count++;
+		const gchar *tz = json_array_get_string_element(timezones_handle, index);
+		if (tz == NULL || !strlen(tz)) {
+			continue;
+		}
+		if (tz_count >= MAX_TIMEZONES) {
+			printf("only %i timezones fit, ignoring the rest\n", MAX_TIMEZONES);
+			break;
+		}
+		zones[tz_count++] = g_time_zone_new(tz);
 	}
+	zones[tz_count] = NULL;
 	printf("displaying %i timezones\n", tz_count);
 
 	// clean up
@@ -557,12 +565,9 @@ void draw_big() {
 	g_date_time_unref(date);
 
 	int top_line = 2 + myfont.height + 2;
-	for (guint index = 0; timezones[index] != NULL; index++) {
-		char *tz = timezones[index];
-
-		if (strlen(tz) && (top_line + myfont.height < rows)) {
-			GTimeZone *zone = g_time_zone_new(tz);
-			GDateTime *zoned = g_date_time_new_now(zone);
+	for (guint index = 0; zones[index] != NULL; index++) {
+		if (top_line + myfont.height < rows) {
+			GDateTime *zoned = g_date_time_new_now(zones[index]);
 			gchar *zoned_time = g_date_time_format(zoned, "%H:%M");
 			big_display(top_line, center_col(big_width(zoned_time)), zoned_time, COLOR_BLUE);
 			top_line += myfont.height;
@@ -574,7 +579,6 @@ void draw_big() {
 			g_free(zoned_day);
 
 			g_date_time_unref(zoned);
-			g_time_zone_unref(zone);
 		}
 	}
 }
@@ -588,19 +592,13 @@ void draw_plain() {
 	g_date_time_unref(date);
 
 	int top_line = 2;
-	for (guint index = 0; timezones[index] != NULL && top_line < rows; index++) {
-		char *tz = timezones[index];
-
-		if (strlen(tz)) {
-			GTimeZone *zone = g_time_zone_new(tz);
-			GDateTime *zoned = g_date_time_new_now(zone);
-			gchar *zoned_line = g_date_time_format(zoned, "%H:%M %Z UTC%z %a %e %b %Y");
-			mvprintw(top_line, center_col(strlen(zoned_line)), "%s", zoned_line);
-			top_line++;
-			g_free(zoned_line);
-			g_date_time_unref(zoned);
-			g_time_zone_unref(zone);
-		}
+	for (guint index = 0; zones[index] != NULL && top_line < rows; index++) {
+		GDateTime *zoned = g_date_time_new_now(zones[index]);
+		gchar *zoned_line = g_date_time_format(zoned, "%H:%M %Z UTC%z %a %e %b %Y");
+		mvprintw(top_line, center_col(strlen(zoned_line)), "%s", zoned_line);
+		top_line++;
+		g_free(zoned_line);
+		g_date_time_unref(zoned);
 	}
 }
 
@@ -677,6 +675,10 @@ int main() {
 	display_clock(); // show the clock
 
 	endwin(); // End curses mode
+
+	for (guint index = 0; zones[index] != NULL; index++) {
+		g_time_zone_unref(zones[index]);
+	}
 
 	printf("exiting because the user hit a key\n");
 
