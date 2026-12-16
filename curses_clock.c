@@ -588,7 +588,15 @@ void initializations() {
 			printf("only %i timezones fit, ignoring the rest\n", MAX_TIMEZONES);
 			break;
 		}
-		zones[tz_count++] = g_time_zone_new(tz);
+		// g_time_zone_new() used to turn a typo into UTC without a peep, so
+		// the clock showed a mislabeled zone. The _identifier version
+		// returns NULL instead, which lets us say what went wrong.
+		GTimeZone *zone = g_time_zone_new_identifier(tz);
+		if (zone == NULL) {
+			fprintf(stderr, "unknown timezone \"%s\", skipping\n", tz);
+			continue;
+		}
+		zones[tz_count++] = zone;
 	}
 	zones[tz_count] = NULL;
 	printf("displaying %i timezones\n", tz_count);

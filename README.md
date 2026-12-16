@@ -73,6 +73,9 @@ You need a C compiler, `make`, `pkg-config`, and the development packages for:
 | json-glib  | `libjson-glib-dev` | `json-glib-devel` | `json-glib`      |
 | pkg-config | `pkg-config`       | `pkgconf`         | `pkgconf`        |
 
+GLib needs to be 2.68 or newer (released in 2021) for
+`g_time_zone_new_identifier()`.
+
 On macOS that boils down to:
 
 ```bash
