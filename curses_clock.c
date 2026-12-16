@@ -138,18 +138,18 @@ void digits_test () {
 			
 			for ( /* above */ ; z > 0; z >>= 1) {
 				if ((raw_segment & z) == z) {
-					int thisy = segment + y * (myfont.width + 1);
+					int this_y = segment + y * (myfont.width + 1);
 					printf("x");
-//					mvprintw(x,thisy," ",b);
+//					mvprintw(x,this_y," ",b);
 				} else {
 					printf(" ");
 				}
 				segment++;
 			}
 
-			int thisy = y * (myfont.width + 1);
+			int this_y = y * (myfont.width + 1);
 			printf("\n");
-//			mvprintw(x,thisy,"%s",b);
+//			mvprintw(x,this_y,"%s",b);
 		}
 	}
 
@@ -245,7 +245,7 @@ int read_font (const char * filename) {
 		// bytes per row
 		int bytes_per_row = ceil(myfont.header.width / 8);
 		if (myfont.header.char_size != myfont.header.height * bytes_per_row) {
-			printf("ERROR: font %s is a v2 PSF which an internal inconsistancy char_size=%i but we calculated it should be %i, exiting.\n",
+			printf("ERROR: font %s is a v2 PSF which an internal inconsistency char_size=%i but we calculated it should be %i, exiting.\n",
 				filename, myfont.header.char_size, myfont.header.height * bytes_per_row);
 			exit(6);
 		}
@@ -405,14 +405,14 @@ int big_display (int x, int y, char *string_small, short color) {
 			
 			for ( /* above */ ; z > 0; z >>= 1) {
 				if ((raw_segment & z) == z) {
-					int thisy = segment + y + i * (myfont.width + 1);
-					mvprintw(x,thisy," ",b);
+					int this_y = segment + y + i * (myfont.width + 1);
+					mvprintw(x,this_y," ",b);
 				}
 				segment++;
 			}
 
-			int thisy = y + i * (myfont.width + 1);
-			mvprintw(x,thisy,"%s",b);
+			int this_y = y + i * (myfont.width + 1);
+			mvprintw(x,this_y,"%s",b);
 		}
 		x++;
 	}
