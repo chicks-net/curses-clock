@@ -14,6 +14,22 @@ Usage
 
 Run `make` to generate `cclock` and then run `./cclock`.  Enjoy.
 
+Press any key to quit.
+
+Debugging
+---------
+
+`cclock` doesn't log anything by default.  Set `CCLOCK_DEBUG=1` to get a
+firehose of glyph-by-glyph trace output in
+`$XDG_STATE_HOME/curses-clock/curses_clock.log`, which is
+`~/.local/state/curses-clock/curses_clock.log` unless you've moved it:
+
+```sh
+CCLOCK_DEBUG=1 ./cclock
+```
+
+It grows by hundreds of lines a second, so don't leave it on.
+
 Inspirations
 ------------
 

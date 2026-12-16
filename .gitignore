@@ -31,5 +31,5 @@ cclock
 /.just/repo-toml.sh
 /.just/copilot_backups/
 
-# runtime debris (cclock writes curses_clock.log to the current directory)
+# runtime debris (old cclock builds wrote curses_clock.log to the current directory)
 *.log
