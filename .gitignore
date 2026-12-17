@@ -17,6 +17,12 @@
 *.app
 cclock
 
+# Coverage build artifacts (see .github/workflows/codecov.yml)
+*.gcno
+*.gcda
+*.gcov
+coverage.info
+
 # editor temporary files
 *.swp
 *.swq

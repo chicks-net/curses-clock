@@ -1,0 +1,69 @@
+name: Codecov
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+# Declare default permissions as read only.
+permissions: read-all
+
+jobs:
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Short-lived OIDC token for the Codecov upload (use_oidc below), in
+      # place of a CODECOV_TOKEN secret.
+      id-token: write
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libncurses-dev libglib2.0-dev libjson-glib-dev lcov
+
+      # A CFLAGS on the command line replaces the Makefile's own, including
+      # its `+=`, so this repeats those flags instead of only adding
+      # --coverage.
+      - name: Build with coverage counters
+        run: make CFLAGS="-O0 --coverage -std=gnu99 -Wall"
+
+      # There is no test suite yet, so these runs are what put the counters
+      # to work (see tests/smoke.sh).
+      - name: Run the smoke tests
+        run: tests/smoke.sh
+
+      # The counters also pick up an inline function from a glib header, so
+      # only the sources under this checkout go into the report.
+      - name: Collect the coverage report
+        run: |
+          lcov --capture --directory . --include "$PWD/*" \
+            --output-file coverage.info
+          lcov --summary coverage.info
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: coverage.info
+          disable_search: true
+          use_oidc: true
+          # A failed upload blocks a pull request, where it can be sorted
+          # out, but not a push to main, which is already merged.
+          fail_ci_if_error: ${{ github.event_name == 'pull_request' }}
