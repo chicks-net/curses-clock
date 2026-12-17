@@ -1,6 +1,7 @@
 curses-clock
 ============
 
+[![Build](https://github.com/chicks-net/curses-clock/actions/workflows/build.yml/badge.svg)](https://github.com/chicks-net/curses-clock/actions/workflows/build.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/chicks-net/curses-clock/badge)](https://scorecard.dev/viewer/?uri=github.com/chicks-net/curses-clock)
 [![Codecov](https://codecov.io/gh/chicks-net/curses-clock/graph/badge.svg)](https://codecov.io/gh/chicks-net/curses-clock)
 [![Open Source Love png2](https://badges.frapsoft.com/os/v2/open-source.png?v=103)](https://github.com/ellerbrock/open-source-badges/)
