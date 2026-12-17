@@ -1,0 +1,343 @@
+---
+name: Release
+
+# Triggered by tag pushes from `just release` (gh release create pushes the
+# tag, which fires this workflow). The workflow builds and signs its assets,
+# then attaches them to the already-created release with `gh release upload`,
+# so `just release` itself requires no changes. There is a brief ~5-10 minute
+# window where the release exists with no assets while the builds and the
+# signing run - acceptable for this flow.
+on:
+  push:
+    tags:
+      # v[0-9]* matches the v-grammar `just release` validates
+      # (v1, v1.0, v1.0.0-rc1, ...) without firing on stray tags
+      # like v-test; [] character ranges are documented filter syntax
+      - 'v[0-9]*'
+
+# a re-pushed tag cancels the in-flight run so two runs never race on the
+# same release's assets (e.g. two multiple.intoto.jsonl uploads)
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+# global permissions
+permissions: {}
+
+jobs:
+  build:
+    name: Build cclock-${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    # package installs and the smoke tests are external round-trips; don't
+    # let a hung step burn the 6h default
+    timeout-minutes: 15
+    permissions:
+      contents: read # checkout only; the release job does the signing
+    strategy:
+      # One platform breaking shouldn't hide whether the other still builds.
+      fail-fast: false
+      matrix:
+        include:
+          # The binaries link against the build machine's libraries, so what
+          # these labels point at decides where each binary runs (see
+          # "Releases" in the README). ubuntu-latest moves to each new LTS,
+          # which raises the glibc the Linux binary needs.
+          - name: linux-x86_64
+            os: ubuntu-latest
+          - name: darwin-arm64
+            os: macos-latest
+    steps:
+      # harden-runner only supports Linux runners.
+      - name: Harden the runner (Audit all outbound calls)
+        if: runner.os == 'Linux'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The same install steps as build.yml, so a release binary is built
+      # the same way as the one every pull request is tested with.
+      - name: Install build dependencies (apt)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libncurses-dev libglib2.0-dev libjson-glib-dev
+
+      # macOS ships its own ncurses, so the keg-only Homebrew one is
+      # installed but the system copy is what links.
+      - name: Install build dependencies (brew)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: brew install glib json-glib ncurses pkgconf
+
+      - name: Build
+        run: make
+
+      # A release only ships a binary that draws the clock: this is the same
+      # tests/smoke.sh that build.yml runs on every pull request.
+      - name: Run the smoke tests
+        run: tests/smoke.sh
+
+      - name: Stage the binary
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          mv cclock "dist/cclock-${NAME}"
+          # The shared libraries the binary expects at run time. This is
+          # the record the README's requirements come from, so compare it
+          # when a runner label or a dependency changes.
+          if [[ "$(uname)" == Darwin ]]; then
+            otool -L "dist/cclock-${NAME}"
+          else
+            ldd "dist/cclock-${NAME}"
+          fi
+
+      - name: Upload the binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cclock-${{ matrix.name }}
+          path: dist/cclock-${{ matrix.name }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    # signing, SBOM, and attestation are external round-trips; don't let a
+    # hung step burn the 6h default
+    timeout-minutes: 15
+    permissions:
+      contents: write    # gh release upload / gh release create fallback
+      id-token: write     # cosign keyless OIDC + build attestations
+      attestations: write # GitHub-native artifact attestations
+    outputs:
+      hashes: ${{ steps.hash.outputs.hashes }}
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history: the main-reachability check below walks from the
+          # tagged commit back to main, which a depth-1 clone cannot do
+          # reliably.
+          fetch-depth: 0
+
+      - name: Verify the tagged commit is on main
+        run: |
+          set -euo pipefail
+          # A `v*` tag fires this workflow from whatever branch or commit it
+          # points at; require the tagged commit to be reachable from main
+          # so a stray feature-branch tag cannot release unmerged content.
+          # Tags cut by `just release` always point at main, so legitimate
+          # flows pass. Verify the ref exists first so a missing ref fails
+          # with its own message instead of a misleading "not an ancestor"
+          # error from merge-base.
+          if ! git rev-parse --verify refs/remotes/origin/main >/dev/null; then
+            echo "::error::refs/remotes/origin/main not found after checkout - cannot verify tag reachability"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "::error::tag ${GITHUB_REF#refs/tags/} points at a commit not reachable from main - refusing to release unmerged content"
+            exit 1
+          fi
+
+      # Both build jobs succeeded for this job to run, so both artifacts
+      # are there to collect, next to the bundle and SBOM built below.
+      - name: Collect the binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cclock-*
+          path: dist
+          merge-multiple: true
+
+      - name: Build asset bundle
+        id: bundle
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF#refs/tags/}"
+          # GITHUB_REPOSITORY is owner/repo; stripping the owner prefix names
+          # the bundle after whatever repo runs this workflow, so repos
+          # generated from the family template need no per-repo edits here.
+          BUNDLE="${GITHUB_REPOSITORY#*/}-${TAG}.tar.gz"
+          # Distributable source: the full tagged tree via git archive. The
+          # fonts are part of it, so the tree builds and runs on its own, and
+          # the export-ignore lines in .gitattributes keep .gitattributes and
+          # .gitignore out of it.
+          git archive --format=tar.gz --output="dist/${BUNDLE}" "${TAG}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "bundle=${BUNDLE}" >> "$GITHUB_OUTPUT"
+
+      # upload-release-assets is disabled because the explicit upload step
+      # below puts the SBOM on the release with a scorecard-recognized name;
+      # the default auto-attach would add a redundant second SBOM asset.
+      - name: Generate SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          file: dist/${{ steps.bundle.outputs.bundle }}
+          format: cyclonedx-json
+          output-file: dist/${{ steps.bundle.outputs.bundle }}.cdx.json
+          upload-release-assets: false
+
+      # Generated after the SBOM so checksums.txt covers the binaries, the
+      # bundle and the SBOM. Integrity chain: binaries and bundle
+      # (cosign-signed) -> checksums.txt (SLSA provenance subject) -> SBOM
+      # hash pinned inside checksums.txt. cd dist so the recorded paths are
+      # bare basenames; consumers verify with sha256sum -c checksums.txt
+      # right next to the downloaded assets.
+      - name: Generate checksums
+        env:
+          BUNDLE: ${{ steps.bundle.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          cd dist
+          # cclock-* matches only the binaries here: no signatures exist
+          # yet. extglob keeps the same pattern honest once they do.
+          shopt -s nullglob extglob
+          binaries=(cclock-!(*.sigstore.json))
+          shopt -u nullglob extglob
+          if (( ${#binaries[@]} == 0 )); then
+            echo "::error::no cclock-* binaries collected from the build jobs"
+            exit 1
+          fi
+          sha256sum "${binaries[@]}" "${BUNDLE}" "${BUNDLE}.cdx.json" \
+            > checksums.txt
+          cat checksums.txt
+
+      # Dual provenance is intentional: this step produces GitHub-native
+      # attestations (gh attestation verify) while the provenance job below
+      # produces the SLSA multiple.intoto.jsonl release asset that both
+      # `just compliance_check`'s signed-releases check and OpenSSF
+      # Scorecard's Signed-Releases check look for. Don't "unify" them.
+      # It runs before signing, so dist/* is the binaries, the bundle, the
+      # SBOM and checksums.txt - every asset except the signatures.
+      - name: Generate build attestations
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "${{ github.workspace }}/dist/*"
+
+      - name: Generate subject hashes for SLSA provenance
+        id: hash
+        env:
+          BUNDLE: ${{ steps.bundle.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          cd dist
+          # SLSA generator expects base64-encoded sha256sum lines; hashing
+          # from dist/ keeps the subject names to clean basenames. The
+          # subjects are the binaries, the bundle and checksums.txt; the
+          # SBOM is pinned inside checksums.txt.
+          shopt -s nullglob extglob
+          binaries=(cclock-!(*.sigstore.json))
+          shopt -u nullglob extglob
+          hashes=$(sha256sum "${binaries[@]}" "${BUNDLE}" checksums.txt \
+            | base64 -w0)
+          echo "hashes=$hashes" >> "$GITHUB_OUTPUT"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # Keyless signing via GitHub OIDC - no long-lived secrets to rotate.
+      # The --bundle file embeds the signature, certificate, and Rekor
+      # entry; the .sigstore.json name is one OpenSSF Scorecard's
+      # Signed-Releases check recognizes as a signature. Every binary and
+      # the bundle get one; the verify step below runs the command the
+      # README documents before anything is uploaded, so a signature that
+      # doesn't verify fails the release instead of shipping.
+      - name: Sign assets with cosign (keyless)
+        env:
+          BUNDLE: ${{ steps.bundle.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          cd dist
+          shopt -s nullglob extglob
+          assets=(cclock-!(*.sigstore.json) "${BUNDLE}")
+          shopt -u nullglob extglob
+          for asset in "${assets[@]}"; do
+            cosign sign-blob --yes "$asset" --bundle "${asset}.sigstore.json"
+          done
+
+      - name: Verify signatures with cosign
+        env:
+          BUNDLE: ${{ steps.bundle.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          cd dist
+          # Each signature must exist: a skipped or partial sign step
+          # fails loudly here too.
+          shopt -s nullglob extglob
+          assets=(cclock-!(*.sigstore.json) "${BUNDLE}")
+          shopt -u nullglob extglob
+          if (( ${#assets[@]} < 2 )); then
+            echo "::error::expected the binaries and ${BUNDLE} in dist/"
+            echo "::error::found: ${assets[*]:-nothing}"
+            exit 1
+          fi
+          for asset in "${assets[@]}"; do
+            cosign verify-blob "$asset" \
+              --bundle "${asset}.sigstore.json" \
+              --certificate-identity-regexp \
+                '^https://github\.com/chicks-net/curses-clock/\.github/workflows/release\.yml@refs/tags/' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          done
+
+      - name: Upload signed assets to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.bundle.outputs.tag }}
+          BUNDLE: ${{ steps.bundle.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          # `just release` (gh release create) normally fires this workflow
+          # by pushing the tag, so the release already exists. If someone
+          # pushed a version tag manually without creating the release
+          # first, create it here rather than failing the upload. The
+          # hyphen test mirrors `just release`: pre-release-looking tags
+          # do not get the Latest badge.
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "No release for ${TAG} - creating one (manual tag push?)"
+            if [[ "${TAG%%+*}" == *-* ]]; then
+              gh release create "${TAG}" --prerelease --generate-notes
+            else
+              gh release create "${TAG}" --generate-notes
+            fi
+          fi
+          # cd dist so assets upload under their basenames. cclock-* now
+          # matches each binary and its .sigstore.json signature.
+          cd dist
+          shopt -s nullglob
+          assets=(cclock-* "${BUNDLE}" "${BUNDLE}.sigstore.json" \
+            "${BUNDLE}.cdx.json" checksums.txt)
+          shopt -u nullglob
+          gh release upload "${TAG}" "${assets[@]}" --clobber
+
+  provenance:
+    needs: release
+    # Note: timeout-minutes isn't allowed on a reusable-workflow call job;
+    # the generator's internal jobs set their own timeouts.
+    permissions:
+      actions: read
+      id-token: write
+      contents: write
+    # SLSA generator requires a tag ref (refs/tags/vX.Y.Z) for its internal
+    # builder checkout; pinning to a git SHA causes "Invalid ref" errors and
+    # provenance generation failure.
+    # See: https://github.com/fini-net/gh-observer/actions/runs/27281001944
+    # The tag ref (not a SHA) is required, so Renovate cannot track it -
+    # bump the tag deliberately on each SLSA generator release.
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0 # zizmor: ignore[unpinned-uses]
+    with:
+      base64-subjects: "${{ needs.release.outputs.hashes }}"
+      upload-assets: true
