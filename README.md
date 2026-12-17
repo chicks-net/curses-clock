@@ -1,5 +1,4 @@
-curses-clock
-============
+# curses-clock
 
 [![Build](https://github.com/chicks-net/curses-clock/actions/workflows/build.yml/badge.svg)](https://github.com/chicks-net/curses-clock/actions/workflows/build.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/chicks-net/curses-clock/badge)](https://scorecard.dev/viewer/?uri=github.com/chicks-net/curses-clock)
@@ -12,15 +11,13 @@ A clock based on curses in C that uses fixed-sized fonts (PSF) to allow varied d
 
 ![screen shot of default config](/docs/clock001.png)
 
-Usage
------
+## Usage
 
 Run `make` to generate `cclock` and then run `./cclock`.  Enjoy.
 
 Press any key to quit.
 
-Configuration
--------------
+## Configuration
 
 `cclock` reads `$XDG_CONFIG_HOME/curses-clock/config.json`, which is
 `~/.config/curses-clock/config.json` unless you've moved it. No file, no
@@ -53,8 +50,7 @@ as-is. A `~` at the front of either means your home directory.
 If the file is there but isn't valid JSON, `cclock` prints the filename,
 line and column of the problem and exits rather than guessing what you meant.
 
-Debugging
----------
+## Debugging
 
 `cclock` doesn't log anything by default.  Set `CCLOCK_DEBUG=1` to get a
 firehose of glyph-by-glyph trace output in
@@ -67,14 +63,12 @@ CCLOCK_DEBUG=1 ./cclock
 
 It grows by hundreds of lines a second, so don't leave it on.
 
-Inspirations
-------------
+## Inspirations
 
 - tablespoon's clock written with tput in shell script
 - George Carlin
 
-Build Requirements
-------------------
+## Build Requirements
 
 You need a C compiler, `make`, `pkg-config`, and the development packages for:
 
@@ -124,8 +118,7 @@ console fonts.
 If it can't find the font anywhere, it lists the directories it searched and
 exits non-zero.
 
-Releases
---------
+## Releases
 
 Tags like `v1.0.0` are cut with `just release` and end up on the
 [releases page](https://github.com/chicks-net/curses-clock/releases). Each
@@ -198,14 +191,18 @@ slsa-verifier verify-artifact \
   curses-clock-v1.0.0.tar.gz
 ```
 
-TODO
-----
+## TODO
 
 Known bugs and planned work are tracked in
 [GitHub issues](https://github.com/chicks-net/curses-clock/issues).
 
-Acknowledgements
-----------------
+## My other clock projects
+
+- [ctm](https://github.com/chicks-net/ctm) controls POE clocks over the network.
+- [fini-clock](https://github.com/fini-net/fini-clock) is an attempt at making a clock app in Godot.
+  (Currently this project is stuck in amber like `curses-clock` had been for so many years.)
+
+## Acknowledgements
 
 - <https://github.com/talamus/rw-psf> provided the best way to learn how to parse PSF that I have found yet.  Perl++  <http://linuxgazette.net/91/loozzr.html> is also informative.
 - <http://stackoverflow.com/questions/111928/is-there-a-printf-converter-to-print-in-binary-format> made a good starting place for my byte_to_binary()
