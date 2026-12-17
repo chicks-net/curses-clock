@@ -1,0 +1,5 @@
+# codespell reads "intoto" in multiple.intoto.jsonl, the SLSA provenance
+# asset, as a typo for "into". It isn't one. Same exception as in
+# fini-net/gh-observer.
+[codespell]
+ignore-words-list = intoto
