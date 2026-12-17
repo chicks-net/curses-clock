@@ -124,6 +124,80 @@ console fonts.
 If it can't find the font anywhere, it lists the directories it searched and
 exits non-zero.
 
+Releases
+--------
+
+Tags like `v1.0.0` are cut with `just release` and end up on the
+[releases page](https://github.com/chicks-net/curses-clock/releases). Each
+release carries:
+
+| Asset | What it is |
+| ------- | ------------ |
+| `cclock-linux-x86_64` | Binary for 64-bit Linux |
+| `cclock-darwin-arm64` | Binary for Apple silicon Macs |
+| `curses-clock-<tag>.tar.gz` | The source at that tag, fonts included |
+| `checksums.txt` | SHA-256 sums of the binaries, the tarball and the SBOM |
+| `curses-clock-<tag>.tar.gz.cdx.json` | A CycloneDX SBOM of the tarball |
+| `*.sigstore.json` | A cosign signature for each binary and for the tarball |
+| `multiple.intoto.jsonl` | SLSA build provenance for the release |
+
+GitHub's own "Source code" links on the release page aren't signed. The
+signed source is the `curses-clock-<tag>.tar.gz` asset, which is a
+`git archive` of the tag, so you can rebuild it and compare.
+
+The binaries are built on GitHub's hosted runners and pass
+`tests/smoke.sh` before they're uploaded. They use the system's shared
+libraries rather than carrying their own:
+
+- `cclock-linux-x86_64` was built on `ubuntu-latest`, so it needs a glibc
+  at least as new as that Ubuntu release's and won't run on older
+  distributions. It also needs the glib, json-glib and ncurses runtime
+  packages from your distribution.
+- `cclock-darwin-arm64` uses the ncurses that comes with macOS but expects
+  `glib` and `json-glib` from Homebrew under `/opt/homebrew`. If you have
+  those, `make` from the tarball is just as quick.
+
+If a binary won't run where you are, build from the tarball.
+
+To check a download, fetch the whole release into an empty directory and
+compare the checksums:
+
+```bash
+gh release download v1.0.0 --repo chicks-net/curses-clock
+sha256sum -c checksums.txt
+```
+
+(`sha256sum` is `gsha256sum` on a Mac with Homebrew's `coreutils`.)
+
+Each binary and the tarball also have a signature made with
+[cosign](https://docs.sigstore.dev/cosign/signing_with_blobs/). There is no
+signing key to trust: the signature carries a certificate saying it was
+produced by this repository's release workflow at that tag, and cosign
+checks that:
+
+```bash
+cosign verify-blob \
+  --bundle cclock-linux-x86_64.sigstore.json \
+  --certificate-identity-regexp \
+    '^https://github\.com/chicks-net/curses-clock/\.github/workflows/release\.yml@refs/tags/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  cclock-linux-x86_64
+```
+
+Swap in `curses-clock-v1.0.0.tar.gz` to check the tarball. GitHub also
+holds a build attestation for each asset, and `multiple.intoto.jsonl` is
+SLSA provenance for the binaries, the tarball and `checksums.txt`:
+
+```bash
+gh attestation verify cclock-linux-x86_64 --repo chicks-net/curses-clock
+
+slsa-verifier verify-artifact \
+  --provenance-path multiple.intoto.jsonl \
+  --source-uri github.com/chicks-net/curses-clock \
+  --source-tag v1.0.0 \
+  curses-clock-v1.0.0.tar.gz
+```
+
 TODO
 ----
 
