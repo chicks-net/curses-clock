@@ -16,6 +16,8 @@
 *.out
 *.app
 cclock
+# the FONTDIR the last build used (see the Makefile)
+.fontdir
 
 # Coverage build artifacts (see .github/workflows/codecov.yml)
 *.gcno

@@ -3,7 +3,8 @@
 A handful of freely redistributable PSF fonts, so `cclock` works out of the
 box on systems with no console fonts (hello, macOS) and so we have something
 to throw at the PSF parser. `cclock` searches `./fonts` by default, so running
-it from the repository root picks these up.
+it from the repository root picks these up, and `make install` copies them
+where an installed `cclock` will look.
 
 | File                        | Format | Size  | Source           | What it exercises                   |
 |-----------------------------|--------|-------|------------------|-------------------------------------|

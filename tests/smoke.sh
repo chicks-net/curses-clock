@@ -153,4 +153,41 @@ echo "ok: command line"
 # the clock on the config --write-config just wrote
 clock 80 24 "a config written by --write-config"
 
+# make install. Each build happens in a copy of the source, so the ./cclock
+# tested above (perhaps a coverage build) is left alone and no ./fonts is in
+# reach. The installed binaries are run from an empty directory with no user
+# config, so the only fonts they can find are the ones they know about.
+rm -rf "$XDG_CONFIG_HOME"
+mkdir "$work/src" "$work/elsewhere"
+cp -R Makefile curses_clock.c fonts "$work/src"
+
+# installed into a prefix, the binary finds its own fonts
+expect 0 make -C "$work/src" install PREFIX="$work/prefix"
+[[ -f "$work/prefix/share/curses-clock/fonts/spleen-12x24.psfu" ]] || fail "make install put no fonts under the prefix"
+for doc in LICENSE.spleen LICENSE.terminus README.md; do
+    [[ -f "$work/prefix/share/curses-clock/fonts/$doc" ]] || fail "make install left out fonts/$doc"
+done
+expect 0 in_pty "stty cols 220 rows 60; cd '$work/elsewhere' && '$work/prefix/bin/cclock'"
+says "found font=$work/prefix/share/curses-clock/fonts/spleen-12x24.psfu"
+says 'exiting because the user hit a key'
+echo "ok: make install, run from elsewhere"
+
+# DESTDIR stages the install without being compiled in
+expect 0 make -C "$work/src" install PREFIX=/opt/cclock DESTDIR="$work/stage"
+[[ -x "$work/stage/opt/cclock/bin/cclock" ]] || fail "make install DESTDIR= put no cclock in the staging directory"
+[[ -f "$work/stage/opt/cclock/share/curses-clock/fonts/spleen-12x24.psfu" ]] || fail "make install DESTDIR= put no fonts in the staging directory"
+[[ "$(find "$work/stage" -mindepth 1 -maxdepth 1)" == "$work/stage/opt" ]] || fail "make install DESTDIR= wrote outside \$DESTDIR/\$PREFIX"
+grep -a -q /opt/cclock/share/curses-clock/fonts "$work/stage/opt/cclock/bin/cclock" || fail "the staged cclock doesn't know its FONTDIR"
+grep -a -q "$work/stage" "$work/stage/opt/cclock/bin/cclock" && fail "the staged cclock has DESTDIR compiled in"
+echo "ok: make install DESTDIR="
+
+# FONTDIR= leaves the search path as it always was, so from elsewhere the
+# installed binary can't find the default font
+expect 0 make -C "$work/src" install PREFIX="$work/bare" FONTDIR=
+[[ -e "$work/bare/share" ]] && fail "make install FONTDIR= installed fonts nobody will look for"
+expect 1 in_pty "cd '$work/elsewhere' && '$work/bare/bin/cclock'"
+says 'unable to find font spleen-12x24.psfu'
+grep -a -q curses-clock/fonts "$log" && fail "a FONTDIR= build still searched a FONTDIR"
+echo "ok: make install FONTDIR="
+
 echo "ok: all smoke tests passed"
