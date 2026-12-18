@@ -21,6 +21,15 @@
 //
 int rows, columns; // window size
 
+// FONTDIR is where `make install` puts the bundled fonts (see the Makefile).
+// When it's compiled in, it joins the default fontpath right after ./fonts, so
+// a checkout still prefers its own fonts and an installed binary finds its own.
+#ifdef FONTDIR
+#define FONTDIR_ENTRY "\t\t\"" FONTDIR "\","
+#else
+#define FONTDIR_ENTRY ""
+#endif
+
 static const gchar *default_config = "\
 {\
 	\"timezones\": [\
@@ -36,6 +45,7 @@ static const gchar *default_config = "\
 	\"fontpath\": [\
 		\".\",\
 		\"./fonts\",\
+" FONTDIR_ENTRY "\
 		\"~/.local/share/consolefonts\",\
 		\"/usr/share/consolefonts\",\
 		\"/usr/lib/kbd/consolefonts\"\

@@ -14,6 +14,8 @@ A clock based on curses in C that uses fixed-sized fonts (PSF) to allow varied d
 ## Usage
 
 Run `make` to generate `cclock` and then run `./cclock`.  Enjoy.
+Or `make install` it (see [Installing](#installing)) and just run `cclock`
+from anywhere.
 
 Press any key to quit.
 
@@ -90,9 +92,46 @@ make
 ./cclock
 ```
 
+## Installing
+
+`make install` puts `cclock` in `$PREFIX/bin` and the bundled fonts, along
+with their licenses, in `$PREFIX/share/curses-clock/fonts`. `PREFIX` defaults
+to `/usr/local`, so on most systems that means:
+
+```bash
+make
+sudo make install
+```
+
+or, for a copy that's all yours and needs no `sudo`:
+
+```bash
+make install PREFIX=~/.local
+```
+
+The font directory gets compiled into `cclock`, which is how an installed
+copy finds its fonts no matter where you run it from. It's `FONTDIR` to
+`make`, defaulting to `$PREFIX/share/curses-clock/fonts`, so give `make`
+the same `PREFIX` (or `FONTDIR`) for the build as for the install, or just
+pass it to `make install` and let that do the build. Changing `FONTDIR`
+rebuilds `cclock`.
+
+Packagers get the usual `DESTDIR` for staging, which is prepended to every
+installed path but never compiled in:
+
+```bash
+make install PREFIX=/usr DESTDIR=/tmp/stage
+```
+
+Build with `FONTDIR=` (empty) to leave the font directory out of the search
+path entirely, as before there was a `make install`. Then `make install`
+installs only the binary, since nothing would look for the fonts. `make
+uninstall`, with the same variables, takes it all back out.
+
 macOS doesn't ship any PSF console fonts, so this repository bundles a few in
 [`fonts/`](fonts/), including the default `spleen-12x24.psfu`. Run
-`cclock` from the repository root and it'll find them. See
+`cclock` from the repository root, or `make install` it, and it'll find
+them. See
 [fonts/README.md](fonts/README.md) for licenses and where to get more.
 
 Unless your config sets its own `fontpath`, `cclock` looks for the font in
@@ -100,9 +139,11 @@ these directories, in order, and uses the first match:
 
 1. `.` (the directory you run `cclock` from)
 2. `./fonts`
-3. `~/.local/share/consolefonts`
-4. `/usr/share/consolefonts` (Debian/Ubuntu)
-5. `/usr/lib/kbd/consolefonts` (Fedora/RHEL)
+3. `FONTDIR`, where `make install` puts the bundled fonts (normally
+   `/usr/local/share/curses-clock/fonts`; see [Installing](#installing))
+4. `~/.local/share/consolefonts`
+5. `/usr/share/consolefonts` (Debian/Ubuntu)
+6. `/usr/lib/kbd/consolefonts` (Fedora/RHEL)
 
 Fonts can be gzipped (`.psf.gz`, like most distro console fonts) or
 uncompressed (`.psf`, `.psfu`, like Spleen's releases or Terminus built from
@@ -149,6 +190,11 @@ libraries rather than carrying their own:
 - `cclock-darwin-arm64` uses the ncurses that comes with macOS but expects
   `glib` and `json-glib` from Homebrew under `/opt/homebrew`. If you have
   those, `make` from the tarball is just as quick.
+
+The binaries are built with the default `FONTDIR`, so wherever you unpack
+one, it also looks for fonts in `/usr/local/share/curses-clock/fonts`. Copy
+the `fonts/` directory from the tarball there, or to
+`~/.local/share/consolefonts`, and the clock will run from any directory.
 
 If a binary won't run where you are, build from the tarball.
 
